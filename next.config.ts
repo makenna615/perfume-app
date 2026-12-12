@@ -14,6 +14,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // End-to-end tests build into their own folder so they never overwrite a running dev/prod build.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   turbopack: {
     // Pin the project root so Turbopack never resolves modules from the parent folder.
     root: path.resolve(__dirname),

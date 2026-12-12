@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ApiResponse, SimilarPerfume, SimilarRelationship, SimilarSearchResult } from "@/types";
+import { requireSession } from "@/lib/auth/require-session";
 import { getAIService } from "@/lib/ai/factory";
 import { getNotesSimilarityPrompt, getSimilarPerfumesPrompt } from "@/lib/ai/prompts";
 import { AIServiceError } from "@/lib/ai/types";
@@ -68,6 +69,9 @@ function sanitize(raw: Record<string, unknown>): SimilarSearchResult {
 }
 
 export async function POST(request: NextRequest) {
+  const denied = await requireSession(request); // defense in depth: proxy.ts also checks
+  if (denied) return denied;
+
   try {
     const body = (await request.json()) as { query?: unknown; searchType?: unknown };
     const query = typeof body.query === "string" ? body.query.trim().slice(0, MAX_INPUT_LENGTH) : "";

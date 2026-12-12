@@ -16,7 +16,11 @@ function read(): Formula[] {
     const raw = window.localStorage.getItem(KEY);
     if (raw === cachedRaw) return cachedList;
     cachedRaw = raw;
-    cachedList = raw ? (JSON.parse(raw) as Formula[]) : EMPTY;
+    const parsed: unknown = raw ? JSON.parse(raw) : EMPTY;
+    // Saved data may be corrupted or from an old version: keep only well-formed formulas.
+    cachedList = Array.isArray(parsed)
+      ? parsed.filter((f): f is Formula => Boolean(f) && typeof f === "object" && typeof f.name === "string" && Array.isArray(f.ingredients))
+      : EMPTY;
     return cachedList;
   } catch {
     return EMPTY;

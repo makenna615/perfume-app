@@ -6,6 +6,7 @@ import {
   FormulaIngredient,
   OptimizationMode,
 } from "@/types";
+import { requireSession } from "@/lib/auth/require-session";
 import { getAIService } from "@/lib/ai/factory";
 import {
   getFormulaFromIngredientsPrompt,
@@ -29,6 +30,9 @@ import {
 const MODES: readonly BuilderMode[] = ["vibe", "ingredients", "inspired"];
 const OPTIMIZATIONS: readonly OptimizationMode[] = ["balanced", "longevity", "projection"];
 const DILUTIONS = ["100%", "10%", "1%"] as const;
+// Prompts ask for 6–12 materials (up to 20 of the user's own). Capping untrusted model output
+// also keeps the 0.1% minimum per material from ever adding up past 100%.
+const MAX_INGREDIENTS = 30;
 
 function sanitizeIngredients(value: unknown): FormulaIngredient[] {
   const seen = new Set<string>();
@@ -53,14 +57,16 @@ function sanitizeIngredients(value: unknown): FormulaIngredient[] {
       if (item.percentage <= 0 || seen.has(item.ingredientId)) return false;
       seen.add(item.ingredientId);
       return true;
-    });
+    })
+    .slice(0, MAX_INGREDIENTS);
 
   // Always normalise to exactly 100.0 (models are often off by a few percent).
   const total = items.reduce((sum, item) => sum + item.percentage, 0);
   if (total <= 0) return [];
   const normalized = items.map((item) => ({
     ...item,
-    percentage: Math.round((item.percentage / total) * 1000) / 10,
+    // Trace materials keep the smallest step instead of rounding down to 0.0%.
+    percentage: Math.max(0.1, Math.round((item.percentage / total) * 1000) / 10),
   }));
   const drift = Math.round((100 - normalized.reduce((s, i) => s + i.percentage, 0)) * 10) / 10;
   if (drift !== 0) {
@@ -137,6 +143,9 @@ function sanitizeFormula(
 }
 
 export async function POST(request: NextRequest) {
+  const denied = await requireSession(request); // defense in depth: proxy.ts also checks
+  if (denied) return denied;
+
   try {
     const body = (await request.json()) as {
       mode?: unknown;

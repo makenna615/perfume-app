@@ -25,7 +25,7 @@ export class PhotoError extends Error {
   }
 }
 
-function isPrivateAddress(ip: string): boolean {
+export function isPrivateAddress(ip: string): boolean {
   if (net.isIPv4(ip)) {
     const [a, b, c] = ip.split(".").map(Number);
     return (
@@ -63,7 +63,7 @@ function isPrivateAddress(ip: string): boolean {
   );
 }
 
-async function assertPublicHttpsUrl(raw: string): Promise<URL> {
+export async function assertPublicHttpsUrl(raw: string): Promise<URL> {
   let url: URL;
   try {
     url = new URL(raw);
@@ -82,7 +82,7 @@ async function assertPublicHttpsUrl(raw: string): Promise<URL> {
   return url;
 }
 
-async function safeFetch(
+export async function safeFetch(
   raw: string,
   { maxBytes, accept, timeoutMs = 10_000 }: { maxBytes: number; accept: string; timeoutMs?: number }
 ): Promise<{ body: Buffer; contentType: string; url: URL }> {

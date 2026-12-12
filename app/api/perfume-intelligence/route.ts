@@ -6,6 +6,7 @@ import {
   PerfumeIntelligenceResponse,
   PerfumeIntelligenceSuggestion,
 } from "@/types";
+import { requireSession } from "@/lib/auth/require-session";
 import { getAIService } from "@/lib/ai/factory";
 import { getPageExtractionPrompt, getPerfumeIntelligencePrompt, getWebPerfumePrompt } from "@/lib/ai/prompts";
 import { AIServiceError, type WebSource } from "@/lib/ai/types";
@@ -205,9 +206,15 @@ function extractCommunity(html: string): { rating: number; reviewsCount: number 
 }
 
 function extractNotesNearLabel(html: string, label: string): string[] {
-  const index = html.toLowerCase().indexOf(label.toLowerCase());
+  const lower = html.toLowerCase();
+  const index = lower.indexOf(label.toLowerCase());
   if (index < 0) return [];
-  const chunk = html.slice(index, index + 4000);
+  // Stop at the next layer's label so one layer never picks up another layer's notes.
+  const start = index + label.length;
+  const nextLabel = ["top notes", "middle notes", "heart notes", "base notes"]
+    .map((l) => lower.indexOf(l, start))
+    .filter((i) => i >= 0);
+  const chunk = html.slice(index, Math.min(index + 4000, ...nextLabel));
   const anchorRegex = /<a[^>]*>([^<]+)<\/a>/gi;
   const notes: string[] = [];
   let m: RegExpExecArray | null;
@@ -446,6 +453,9 @@ async function webLookup(query: string, brandHint?: string): Promise<PerfumeInte
 }
 
 export async function POST(request: NextRequest) {
+  const denied = await requireSession(request); // defense in depth: proxy.ts also checks
+  if (denied) return denied;
+
   try {
     const body = (await request.json()) as { perfumeName?: unknown };
     const perfumeName =

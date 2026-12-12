@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ApiResponse, Material, MaterialSearchResult } from "@/types";
+import { requireSession } from "@/lib/auth/require-session";
 import { getAIService } from "@/lib/ai/factory";
 import { getSearchIngredientsPrompt } from "@/lib/ai/prompts";
 import { AIServiceError } from "@/lib/ai/types";
@@ -52,6 +53,9 @@ function sanitizeMaterial(item: Record<string, unknown>): Material | null {
 }
 
 export async function GET(request: NextRequest) {
+  const denied = await requireSession(request); // defense in depth: proxy.ts also checks
+  if (denied) return denied;
+
   try {
     const query = request.nextUrl.searchParams.get("q")?.trim().slice(0, MAX_INPUT_LENGTH);
 

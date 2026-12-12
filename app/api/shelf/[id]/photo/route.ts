@@ -19,7 +19,10 @@ type Context = { params: Promise<{ id: string }> };
 // The automatic search can take a while (web search + downloads).
 export const maxDuration = 60;
 
-/** Saves a new photo record, then deletes the files it replaced (old photo and its render). */
+/**
+ * Saves a new photo record, then deletes the files it replaced (old photo and its render).
+ * Callers `return await` it inside their try block, so a failed save reaches photoError.
+ */
 async function attach(id: string, stored: StoredPhoto) {
   let result;
   try {
@@ -73,12 +76,12 @@ export async function PUT(request: NextRequest, { params }: Context) {
 
     if (body?.auto === true) {
       const stored = await findAndStoreBestPhoto(id, item.name, item.brand, item.details.sources ?? []);
-      return stored ? attach(id, stored) : json({ success: false, error: "No product photo found for this perfume." }, 404);
+      return stored ? await attach(id, stored) : json({ success: false, error: "No product photo found for this perfume." }, 404);
     }
 
     if (typeof body?.url === "string" && body.url.length <= 2000) {
       const pageUrl = typeof body.pageUrl === "string" && /^https:\/\//i.test(body.pageUrl) ? body.pageUrl.slice(0, 2000) : undefined;
-      return attach(id, await storePhotoFromUrl(id, body.url, pageUrl));
+      return await attach(id, await storePhotoFromUrl(id, body.url, pageUrl));
     }
 
     return json({ success: false, error: "Send { auto: true } or { url }." }, 400);
@@ -103,7 +106,7 @@ export async function POST(request: NextRequest, { params }: Context) {
     if (!(file instanceof File) || file.size === 0) return json({ success: false, error: "Choose an image file." }, 400);
     if (file.size > MAX_UPLOAD_BYTES) return json({ success: false, error: "Photos must be 5 MB or smaller." }, 413);
     if (!(await getShelfPerfume(id))) return notFound();
-    return attach(id, await storeUploadedPhoto(id, Buffer.from(await file.arrayBuffer())));
+    return await attach(id, await storeUploadedPhoto(id, Buffer.from(await file.arrayBuffer())));
   } catch (error) {
     return photoError(error, "upload this photo");
   }

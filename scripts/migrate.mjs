@@ -3,12 +3,23 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { neon } from "@neondatabase/serverless";
+import { neon, neonConfig } from "@neondatabase/serverless";
 
 const url = process.env.DATABASE_URL;
 if (!url) {
   console.error("DATABASE_URL is not set.");
   process.exit(1);
+}
+
+// Local/test only (same rule as lib/db/client.ts): a Neon-compatible endpoint on this machine.
+const localEndpoint = process.env.NEON_LOCAL_FETCH_ENDPOINT;
+if (localEndpoint && !process.env.VERCEL) {
+  const { protocol, hostname } = new URL(localEndpoint);
+  if (protocol !== "http:" || !["localhost", "127.0.0.1", "::1", "[::1]"].includes(hostname)) {
+    console.error("NEON_LOCAL_FETCH_ENDPOINT must be an http://localhost address.");
+    process.exit(1);
+  }
+  neonConfig.fetchEndpoint = localEndpoint;
 }
 
 const sql = neon(url);

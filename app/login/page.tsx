@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import Input from "@/components/ui/Input";
 import Button from "@/components/ui/Button";
 import Notice from "@/components/ui/Notice";
@@ -28,7 +28,6 @@ export default function LoginPage() {
 }
 
 function LoginForm() {
-  const router = useRouter();
   const params = useSearchParams();
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -54,8 +53,9 @@ function LoginForm() {
         throw new Error(payload.error || "Authentication failed");
       }
 
-      router.replace(nextPath);
-      router.refresh();
+      // Full navigation, not router.replace: links prefetched while logged out cached a redirect
+      // back to /login, and a client-side navigation would reuse it.
+      window.location.assign(nextPath);
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Authentication failed");
     } finally {

@@ -1,5 +1,7 @@
 # Memories Into Perfumes
 
+[![CI](https://github.com/makenna615/perfume-app/actions/workflows/ci.yml/badge.svg)](https://github.com/makenna615/perfume-app/actions/workflows/ci.yml)
+
 **An AI-powered fragrance studio: find perfumes that truly smell alike, look up accurate note pyramids, and turn a memory into a perfume formula you can actually mix.**
 
 **See it live:** [my perfume collection](https://memories-into-perfumes.vercel.app/collection) — public, no login needed.
@@ -64,6 +66,20 @@ Lookups check Fragrantica first, then the model's own knowledge, and only then r
 - Every page and API route sits behind a password login with signed sessions and rate limiting; I upgraded Next.js to close known login-bypass vulnerabilities and tested the fix by trying to break in.
 - The server downloads images from addresses found on the web, so every download is checked against private and internal networks. Testing caught a real bypass in an early version, which I fixed.
 - Uploaded photos are re-encoded to strip hidden data such as phone GPS location.
+
+### Testing
+About 450 automated tests and 34 browser tests run on every push in GitHub Actions. They need no secrets and never touch real data.
+- **Real database, no cloud:** the app's own SQL and migrations run against an in-memory Postgres (PGlite) behind a small server that speaks the same HTTP protocol as Neon, so the production database driver is tested unmodified.
+- **Security tests:** every private route returns 401 without a valid session (including forged and expired ones); the public page never exposes private notes, sizes, wishlist items or storage paths; image downloads reject private networks, redirects into them and oversized files; login rate limiting holds.
+- **Browser tests (Playwright):** the production build runs end to end: logging in and out, adding, editing and removing perfumes, the public collection, the AI features in mock mode, dark mode without a flash, and accessibility scans (WCAG 2.1 AA) in both themes.
+- **Tests that prove they can fail:** I deliberately broke key safeguards one at a time (for example, letting wishlist items onto the public page or allowing the cloud metadata address) and confirmed the tests caught each one.
+- Writing the tests found and fixed real bugs: a login redirect loop in production builds, formula ingredients rounding to 0%, a note parser mixing pyramid layers, and low-contrast text.
+
+```bash
+npm test              # unit, integration and component tests
+npm run test:coverage # the same, with a coverage report
+npm run test:e2e      # browser tests (first run: npx playwright install chromium)
+```
 
 ---
 
