@@ -127,6 +127,39 @@ test.describe("the public collection", () => {
     await visitor.close();
   });
 
+  test("shared links get a preview card: full Open Graph tags and a public 1200×630 image", async ({ signedIn: page, browser }) => {
+    await seed(page, [SHALIMAR, WISHLIST]);
+    const visitor = await browser.newContext(); // what a link-preview crawler sees: no session
+
+    const html = await (await visitor.request.get("/collection")).text();
+    const meta = (key: string) =>
+      html.match(new RegExp(`<meta (?:property|name)="${key}" content="([^"]*)"`))?.[1]?.replaceAll("&amp;", "&");
+
+    expect(meta("og:title")).toBe("The Collection · Memories Into Perfumes");
+    expect(meta("og:description")).toMatch(/bottle by bottle/);
+    expect(meta("og:url")).toBe("https://memories-into-perfumes.vercel.app/collection");
+    expect(meta("og:type")).toBe("website");
+    expect(meta("og:image:width")).toBe("1200");
+    expect(meta("og:image:height")).toBe("630");
+    expect(meta("og:image:alt")).toMatch(/perfume/i);
+    expect(meta("twitter:card")).toBe("summary_large_image");
+    // Crawlers need an absolute URL on the public site.
+    const image = new URL(meta("og:image")!);
+    expect(image.origin).toBe("https://memories-into-perfumes.vercel.app");
+    expect(image.pathname).toBe("/collection/opengraph-image");
+    expect(meta("twitter:image")).toBe(meta("og:image"));
+
+    // The same path on this server is public and is a real PNG of the declared size.
+    const res = await visitor.request.get(image.pathname + image.search);
+    expect(res.status()).toBe(200);
+    expect(res.headers()["content-type"]).toBe("image/png");
+    expect(res.headers()["cache-control"]).toBe("public, max-age=3600, s-maxage=3600"); // Next must not override it
+    const png = await res.body();
+    expect(png.subarray(1, 4).toString()).toBe("PNG");
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
+    await visitor.close();
+  });
+
   test("a visitor can't use the shelf API", async ({ signedIn: page, browser }) => {
     await seed(page, [SHALIMAR]);
     const visitor = await browser.newContext();

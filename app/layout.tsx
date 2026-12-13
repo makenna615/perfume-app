@@ -4,6 +4,7 @@ import "./globals.css";
 import Navigation from "@/components/layout/Navigation";
 import Footer from "@/components/layout/Footer";
 import { THEME_SCRIPT } from "@/lib/theme";
+import { SITE_URL } from "@/lib/site";
 
 const display = Cormorant_Garamond({
   subsets: ["latin"],
@@ -27,6 +28,7 @@ const mono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: SITE_URL, // link previews need absolute URLs
   title: {
     default: "Memories Into Perfumes",
     template: "%s · Memories Into Perfumes",

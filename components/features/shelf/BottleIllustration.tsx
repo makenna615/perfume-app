@@ -68,8 +68,17 @@ interface BottleIllustrationProps {
   title?: string;
 }
 
-export default function BottleIllustration({ bottle, status = "full", className = "h-28 w-auto", title }: BottleIllustrationProps) {
+export default function BottleIllustration(props: BottleIllustrationProps) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
+  return bottleSvg({ ...props, uid });
+}
+
+/**
+ * The drawing itself, without hooks and made only of plain SVG elements, so it can also be
+ * drawn where React components can't run (the link-preview image). `uid` keeps the gradient
+ * and clip-path ids unique when several bottles share a page.
+ */
+export function bottleSvg({ bottle, status = "full", className = "h-28 w-auto", title, uid }: BottleIllustrationProps & { uid: string }) {
   const kind = status === "sample" ? "vial" : status === "decant" ? "atomizer" : bottle.shape;
   const body = BODIES[kind];
   const fillLevel = status === "finished" ? 0.06 : status === "wishlist" ? 0 : 0.72;
@@ -158,7 +167,7 @@ export default function BottleIllustration({ bottle, status = "full", className 
       {/* cap */}
       {/* outline keeps pale/clear caps visible against the paper background */}
       <g opacity={ghost ? 0.45 : 1} stroke={shade(capColor, -0.4)} strokeOpacity={0.5} strokeWidth={0.7}>
-        <Cap shape={capShape} neckTop={neckTop} fill={capFill} />
+        {Cap({ shape: capShape, neckTop, fill: capFill })}
         {kind === "atomizer" && <rect x="28" y={neckTop - 10} width="4" height="4" fill="#8f8a83" />}
       </g>
     </svg>

@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authCookieName, verifySessionToken } from "@/lib/auth/session";
 
-// Exact-match public pages. /collection is the read-only public shelf (no APIs, no AI).
-const PUBLIC_PATHS = new Set(["/login", "/collection"]);
+// Exact-match public pages. /collection is the read-only public shelf (no APIs, no AI); its
+// opengraph-image is the link-preview card, built only from what that page already shows.
+const PUBLIC_PATHS = new Set(["/login", "/collection", "/collection/opengraph-image"]);
 // Public bottle renders: exactly /collection/render/<uuid> (the route re-checks visibility).
 const PUBLIC_RENDER = /^\/collection\/render\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

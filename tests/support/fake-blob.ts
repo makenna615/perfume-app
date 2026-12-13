@@ -44,5 +44,9 @@ export class FakeBlobStore {
 
 export const blobStore = new FakeBlobStore();
 
-/** Module shape for vi.mock("@vercel/blob", ...). */
-export const blobModule = { put: blobStore.put, get: blobStore.get, del: blobStore.del };
+/** Module shape for vi.mock("@vercel/blob", ...). Looked up per call, so vi.spyOn(blobStore, ...) works. */
+export const blobModule = {
+  put: (...args: Parameters<FakeBlobStore["put"]>) => blobStore.put(...args),
+  get: (...args: Parameters<FakeBlobStore["get"]>) => blobStore.get(...args),
+  del: (...args: Parameters<FakeBlobStore["del"]>) => blobStore.del(...args),
+};

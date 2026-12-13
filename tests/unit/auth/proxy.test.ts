@@ -20,6 +20,8 @@ describe("proxy (login gate)", () => {
     it.each([
       "/login",
       "/collection",
+      "/collection/opengraph-image",
+      "/collection/opengraph-image?b1f2c3d4e5", // Next appends a cache-busting query
       `/collection/render/${UUID}`,
       `/collection/render/${UUID.toUpperCase()}`,
       "/api/auth/login",
@@ -45,6 +47,10 @@ describe("proxy (login gate)", () => {
       "/loginx",
       "/collection/",
       "/collection/x",
+      "/collection/opengraph-image/x",
+      "/collection/opengraph-image.png",
+      "/collection/opengraph-imagex",
+      "/opengraph-image",
       "/collection/render",
       "/collection/render/not-a-uuid",
       `/collection/render/${UUID}/extra`,

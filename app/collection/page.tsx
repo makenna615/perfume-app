@@ -6,9 +6,21 @@ import EmptyState from "@/components/ui/EmptyState";
 import CollectionView from "@/components/features/shelf/CollectionView";
 import { listPublicShelf } from "@/lib/shelf/repository";
 
+const DESCRIPTION = "A perfume collection, bottle by bottle — with note breakdowns for each.";
+
+// The preview image comes from opengraph-image.tsx next to this file.
 export const metadata: Metadata = {
   title: "The Collection",
-  description: "A perfume collection, bottle by bottle — with note breakdowns for each.",
+  description: DESCRIPTION,
+  alternates: { canonical: "/collection" },
+  openGraph: {
+    type: "website",
+    url: "/collection",
+    siteName: "Memories Into Perfumes",
+    title: "The Collection · Memories Into Perfumes",
+    description: DESCRIPTION,
+  },
+  twitter: { card: "summary_large_image", title: "The Collection · Memories Into Perfumes", description: DESCRIPTION },
 };
 
 // Public, read-only page. It reads the database directly on the server using an
