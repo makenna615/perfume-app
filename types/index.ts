@@ -287,3 +287,33 @@ export interface PublicShelfPerfume {
   bottle: BottleSpec;
   photo?: PublicShelfPhoto; // only when the owner chose "Render" for this bottle
 }
+
+// ---------------------------------------------------------------------------
+// Ingredient cabinet (private): raw materials the owner has on hand
+// ---------------------------------------------------------------------------
+
+export type CabinetUnit = "g" | "ml";
+
+export interface CabinetMaterial {
+  id: string;
+  name: string;
+  /** Strength of the stock bottle: 100 = neat, 10 = a 10% dilution. */
+  dilutionPercent: number;
+  /** What it's diluted in ("" when neat). */
+  solvent: string;
+  /** Amount on hand, in `unit`. Unknown when not recorded. */
+  amount?: number;
+  unit: CabinetUnit;
+  role?: NoteRole;
+  family: string;
+  safetyNote: string;
+  supplier: string;
+  /** What was paid, for `priceQuantity` of the material. */
+  pricePaid?: number;
+  priceQuantity?: number;
+  notes: string;
+  /** Other names (from formulas) the owner linked to this material with "I own this". */
+  links: string[];
+  createdAt: string;
+  updatedAt: string;
+}

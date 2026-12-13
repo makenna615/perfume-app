@@ -1,6 +1,6 @@
 interface TextareaProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {
   label?: string;
-  helperText?: string;
+  helperText?: React.ReactNode;
 }
 
 export default function Textarea({ label, helperText, className = "", id, ...props }: TextareaProps) {

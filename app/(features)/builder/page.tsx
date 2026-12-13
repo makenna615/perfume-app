@@ -16,7 +16,7 @@ export default function BuilderPage() {
             Turn a memory into a <em className="text-resin">formula</em>
           </>
         }
-        intro="Describe a moment, list what’s on your shelf, or name a perfume to reinterpret. You’ll get a weighable formula with real materials, a batch calculator and notes on safety."
+        intro="Describe a moment, compose from the materials in your cabinet, or name a perfume to reinterpret. You’ll get a weighable formula with real materials, a batch calculator and notes on safety."
       />
       <Suspense fallback={null}>
         <BuilderView />

@@ -32,7 +32,7 @@ for (const theme of ["light", "dark"] as const) {
       await visitorContext.close();
     });
 
-    for (const path of ["/", "/discover", "/builder", "/ingredients", "/shelf"]) {
+    for (const path of ["/", "/discover", "/builder", "/ingredients", "/cabinet", "/shelf"]) {
       test(`signed-in page ${path}`, async ({ page }) => {
         await logIn(page, path);
         await page.waitForLoadState("networkidle");

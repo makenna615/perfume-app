@@ -16,7 +16,7 @@ const chapters = [
     numeral: "II",
     title: "Compose",
     href: "/builder",
-    body: "Describe a memory, list what’s on your shelf, or reinterpret a classic. Get a weighable formula of real materials, scaled to your bottle, with safety notes.",
+    body: "Describe a memory, compose from the raw materials in your cabinet, or reinterpret a classic. Get a weighable formula of real materials, scaled to your bottle, with safety notes.",
     examples: [
       { label: "A rainy pine forest at dusk", href: "/builder?mode=vibe&q=A%20rainy%20pine%20forest%20at%20dusk" },
       { label: "Inspired by Terre d’Hermès", href: "/builder?mode=inspired&q=Terre%20d%27Herm%C3%A8s" },

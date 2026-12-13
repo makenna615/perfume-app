@@ -14,6 +14,10 @@ import {
   getInspiredByFormulaPrompt,
 } from "@/lib/ai/prompts";
 import { AIServiceError } from "@/lib/ai/types";
+import { getCabinetMaterials } from "@/lib/cabinet/repository";
+import { indexCabinet, materialKey, parseAllowPurchases } from "@/lib/cabinet/match";
+import { isUuid } from "@/lib/shelf/server";
+import type { CabinetMaterial } from "@/types";
 import {
   CONFIDENCE,
   COST_TIERS,
@@ -33,6 +37,21 @@ const DILUTIONS = ["100%", "10%", "1%"] as const;
 // Prompts ask for 6–12 materials (up to 20 of the user's own). Capping untrusted model output
 // also keeps the 0.1% minimum per material from ever adding up past 100%.
 const MAX_INGREDIENTS = 30;
+// Composing from the cabinet: how many materials may be picked (how many the model may add is
+// parseAllowPurchases, shared with the picker).
+const MAX_CABINET_PICKS = 60;
+
+/** How a cabinet material is described to the model, e.g. "Ambroxan (at 10% in DPG)". */
+function describeForPrompt(material: CabinetMaterial): string {
+  if (material.dilutionPercent >= 100) return material.name;
+  return `${material.name} (at ${material.dilutionPercent}%${material.solvent ? ` in ${material.solvent}` : ""})`;
+}
+
+/** Names in the formula that aren't any of the given cabinet materials (by name or link). */
+function notOwned(formula: Formula, materials: CabinetMaterial[]): string[] {
+  const index = indexCabinet(materials);
+  return formula.ingredients.map((i) => i.ingredientName).filter((name) => !index.has(materialKey(name)));
+}
 
 function sanitizeIngredients(value: unknown): FormulaIngredient[] {
   const seen = new Set<string>();
@@ -151,10 +170,35 @@ export async function POST(request: NextRequest) {
       mode?: unknown;
       input?: unknown;
       optimizationMode?: unknown;
+      materialIds?: unknown;
+      allowPurchases?: unknown;
     };
     const mode = oneOf(body.mode, MODES);
-    const input = typeof body.input === "string" ? body.input.trim().slice(0, MAX_INPUT_LENGTH) : "";
+    let input = typeof body.input === "string" ? body.input.trim().slice(0, MAX_INPUT_LENGTH) : "";
     const optimizationMode = oneOf(body.optimizationMode, OPTIMIZATIONS) ?? "balanced";
+
+    // Composing from the cabinet: the server reads the picked materials itself, so the prompt
+    // uses exactly what the owner has (name and dilution), with no length limit on the list.
+    let cabinet: CabinetMaterial[] | null = null;
+    let allowPurchases = 0;
+    if (mode === "ingredients" && body.materialIds !== undefined) {
+      const ids = body.materialIds;
+      if (!Array.isArray(ids) || ids.length > MAX_CABINET_PICKS || !ids.every((id) => typeof id === "string" && isUuid(id))) {
+        return NextResponse.json(
+          { success: false, error: `Pick up to ${MAX_CABINET_PICKS} materials from your cabinet.` } as ApiResponse<null>,
+          { status: 400 }
+        );
+      }
+      allowPurchases = parseAllowPurchases(body.allowPurchases);
+      cabinet = await getCabinetMaterials([...new Set(ids as string[])]);
+      if (cabinet.length < 2) {
+        return NextResponse.json(
+          { success: false, error: "Pick at least two materials from your cabinet." } as ApiResponse<null>,
+          { status: 400 }
+        );
+      }
+      input = cabinet.map((m) => m.name).join(", ").slice(0, MAX_INPUT_LENGTH);
+    }
 
     if (!mode || !input) {
       return NextResponse.json(
@@ -166,6 +210,8 @@ export async function POST(request: NextRequest) {
     let promptPair;
     if (mode === "vibe") {
       promptPair = getFormulaFromVibePrompt(input, optimizationMode);
+    } else if (cabinet) {
+      promptPair = getFormulaFromIngredientsPrompt(cabinet.map(describeForPrompt), optimizationMode, allowPurchases);
     } else if (mode === "ingredients") {
       const ingredients = input
         .split(/[,\n]/)
@@ -185,6 +231,16 @@ export async function POST(request: NextRequest) {
 
     const raw = await getAIService().generateJSON({ task: "formula", ...promptPair });
     const formula = sanitizeFormula(raw, mode, input, optimizationMode);
+    if (cabinet) {
+      // Trust, but verify: say so when the model used more materials you don't own than allowed.
+      const missing = notOwned(formula, cabinet);
+      if (missing.length > allowPurchases) {
+        formula.warnings = [
+          `Uses ${missing.length} material${missing.length === 1 ? "" : "s"} you didn't pick from your cabinet: ${missing.join(", ")}.`,
+          ...formula.warnings,
+        ].slice(0, 6);
+      }
+    }
 
     if (formula.ingredients.length === 0) {
       return NextResponse.json(

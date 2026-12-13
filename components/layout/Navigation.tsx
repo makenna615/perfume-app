@@ -10,7 +10,8 @@ const links = [
   { href: "/discover", label: "Discover", numeral: "I" },
   { href: "/builder", label: "Compose", numeral: "II" },
   { href: "/ingredients", label: "Materials", numeral: "III" },
-  { href: "/shelf", label: "Shelf", numeral: "IV" },
+  { href: "/cabinet", label: "Cabinet", numeral: "IV" },
+  { href: "/shelf", label: "Shelf", numeral: "V" },
 ];
 
 export default function Navigation() {
@@ -56,7 +57,7 @@ export default function Navigation() {
           </span>
         </Link>
 
-        <nav className="hidden items-center gap-8 md:flex" aria-label="Main">
+        <nav className="hidden items-center gap-8 lg:flex" aria-label="Main">
           {links.map((link) => {
             const active = pathname.startsWith(link.href);
             return (
@@ -87,7 +88,7 @@ export default function Navigation() {
           <ThemeToggle />
         </nav>
 
-        <div className="flex items-center gap-1 md:hidden">
+        <div className="flex items-center gap-1 lg:hidden">
           <ThemeToggle />
           <button
             className="flex h-10 w-10 cursor-pointer flex-col items-center justify-center gap-1.5"
@@ -103,7 +104,7 @@ export default function Navigation() {
       </div>
 
       {open && (
-        <nav id="mobile-nav" className="border-t border-line bg-paper md:hidden" aria-label="Main">
+        <nav id="mobile-nav" className="border-t border-line bg-paper lg:hidden" aria-label="Main">
           <ul className="mx-auto max-w-6xl px-5 py-2">
             {links.map((link) => (
               <li key={link.href}>

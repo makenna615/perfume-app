@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import type { BuilderMode, Formula, OptimizationMode } from "@/types";
@@ -10,12 +11,14 @@ import Segmented from "@/components/ui/Segmented";
 import Loader from "@/components/ui/Loader";
 import Notice from "@/components/ui/Notice";
 import FormulaSheet from "@/components/features/builder/FormulaSheet";
+import CabinetPicker from "@/components/features/builder/CabinetPicker";
 import { useGenerateFormula } from "@/lib/hooks/useGenerateFormula";
 import { useNotebook } from "@/lib/hooks/useNotebook";
+import { useCabinet } from "@/lib/hooks/useCabinet";
 
 const MODES: { value: BuilderMode; label: string; hint: string }[] = [
   { value: "vibe", label: "From a memory", hint: "Describe a place, moment or mood" },
-  { value: "ingredients", label: "From my shelf", hint: "Use only materials you own" },
+  { value: "ingredients", label: "From my cabinet", hint: "Use the materials you own" },
   { value: "inspired", label: "Inspired by", hint: "An original take on a perfume" },
 ];
 
@@ -40,7 +43,7 @@ const EXAMPLES: Record<BuilderMode, string[]> = {
 
 const LOADING_COPY: Record<BuilderMode, string> = {
   vibe: "Translating the memory into materials…",
-  ingredients: "Balancing what’s on your shelf…",
+  ingredients: "Balancing what’s in your cabinet…",
   inspired: "Studying the reference and taking a new direction…",
 };
 
@@ -56,11 +59,23 @@ export default function BuilderView() {
   const [optimization, setOptimization] = useState<OptimizationMode>("balanced");
   const { generate, formula, setFormula, loading, error } = useGenerateFormula();
   const notebook = useNotebook();
+  const cabinet = useCabinet();
+  // Which cabinet materials to compose from (null = all of them, including ones added later).
+  const [picked, setPicked] = useState<Set<string> | null>(null);
+  const [allowPurchases, setAllowPurchases] = useState(0);
+  const selected = picked ?? new Set(cabinet.materials.map((m) => m.id));
+  // From my cabinet: pick from the cabinet when it has materials, otherwise type a list.
+  const usePicker = mode === "ingredients" && cabinet.materials.length > 0;
+  const canSubmit = usePicker ? selected.size >= 2 : Boolean(input.trim());
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!input.trim()) return;
-    await generate(mode, input, optimization);
+    if (!canSubmit) return;
+    if (usePicker) {
+      await generate(mode, "", optimization, { materialIds: [...selected], allowPurchases });
+    } else {
+      await generate(mode, input, optimization);
+    }
   };
 
   const open = (saved: Formula) => {
@@ -82,7 +97,15 @@ export default function BuilderView() {
             }}
           />
 
-          {mode === "inspired" ? (
+          {usePicker ? (
+            <CabinetPicker
+              materials={cabinet.materials}
+              selected={selected}
+              onChange={setPicked}
+              allowPurchases={allowPurchases}
+              onAllowPurchasesChange={setAllowPurchases}
+            />
+          ) : mode === "inspired" ? (
             <Input
               label="Perfume to take inspiration from"
               placeholder="Le Labo Santal 33"
@@ -101,7 +124,20 @@ export default function BuilderView() {
               helperText={
                 mode === "vibe"
                   ? "Specific sensory details — places, textures, seasons, times of day — give the best results."
-                  : "Separate with commas. Real material names (e.g. “Galaxolide”) work better than notes (“white musk”)."
+                  : (
+                      <>
+                        Separate with commas. Real material names (e.g. “Galaxolide”) work better than notes (“white musk”).
+                        {cabinet.ready && (
+                          <>
+                            {" "}Or add them to your{" "}
+                            <Link href="/cabinet" className="link">
+                              cabinet
+                            </Link>{" "}
+                            to pick from them every time.
+                          </>
+                        )}
+                      </>
+                    )
               }
               value={input}
               onChange={(e) => setInput(e.target.value)}
@@ -110,6 +146,7 @@ export default function BuilderView() {
             />
           )}
 
+          {!usePicker && (
           <div className="flex flex-wrap gap-2 text-sm">
             {EXAMPLES[mode].map((example) => (
               <button
@@ -122,6 +159,7 @@ export default function BuilderView() {
               </button>
             ))}
           </div>
+          )}
         </div>
 
         <div className="space-y-6 lg:border-l lg:border-line lg:pl-10">
@@ -151,7 +189,7 @@ export default function BuilderView() {
               ))}
             </div>
           </fieldset>
-          <Button type="submit" size="lg" className="w-full" disabled={!input.trim()} isLoading={loading}>
+          <Button type="submit" size="lg" className="w-full" disabled={!canSubmit} isLoading={loading}>
             {loading ? "Composing…" : "Compose formula"}
           </Button>
           <p className="text-xs leading-relaxed text-ink-faint">
@@ -168,6 +206,7 @@ export default function BuilderView() {
           <FormulaSheet
             key={formula.createdAt ?? formula.id}
             formula={formula}
+            cabinet={cabinet.ready ? cabinet.materials : undefined}
             saved={notebook.isSaved(formula.id)}
             onSave={() => setFormula(notebook.save(formula))}
           />

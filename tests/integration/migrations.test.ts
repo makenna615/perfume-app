@@ -35,14 +35,16 @@ describe("scripts/migrate.mjs", () => {
     const first = await migrate();
     expect(first.stdout).toMatch(/apply\s+001_shelf_perfumes\.sql/);
     expect(first.stdout).toMatch(/apply\s+002_shelf_photos\.sql/);
+    expect(first.stdout).toMatch(/apply\s+003_cabinet\.sql/);
 
     const second = await migrate();
     expect(second.stdout).toMatch(/skip\s+001_shelf_perfumes\.sql/);
     expect(second.stdout).toMatch(/skip\s+002_shelf_photos\.sql/);
+    expect(second.stdout).toMatch(/skip\s+003_cabinet\.sql/);
     expect(second.stdout).not.toMatch(/apply/);
 
     const { rows } = await server.db.query<{ name: string }>("SELECT name FROM schema_migrations ORDER BY name");
-    expect(rows.map((r) => r.name)).toEqual(["001_shelf_perfumes.sql", "002_shelf_photos.sql"]);
+    expect(rows.map((r) => r.name)).toEqual(["001_shelf_perfumes.sql", "002_shelf_photos.sql", "003_cabinet.sql"]);
   });
 
   it("creates the shelf table with its safety constraints", async () => {
@@ -59,6 +61,28 @@ describe("scripts/migrate.mjs", () => {
     await expect(insert("(name, status) VALUES ('x', 'stolen')")).rejects.toThrow(/check constraint/);
     await expect(insert("(name, size_ml) VALUES ('x', 0)")).rejects.toThrow(/check constraint/);
     await expect(insert("(name) VALUES ('')")).rejects.toThrow(/check constraint/);
+  });
+
+  it("creates the cabinet tables with their safety constraints", async () => {
+    const insert = (sql: string) => server.db.query(`INSERT INTO cabinet_materials ${sql}`);
+    await expect(insert("(name) VALUES ('')")).rejects.toThrow(/check constraint/);
+    await expect(insert("(name, dilution_percent) VALUES ('x', 0)")).rejects.toThrow(/check constraint/);
+    await expect(insert("(name, dilution_percent) VALUES ('x', 100.5)")).rejects.toThrow(/check constraint/);
+    await expect(insert("(name, amount) VALUES ('x', -1)")).rejects.toThrow(/check constraint/);
+    await expect(insert("(name, unit) VALUES ('x', 'drops')")).rejects.toThrow(/check constraint/);
+    await expect(insert("(name, role) VALUES ('x', 'heart')")).rejects.toThrow(/check constraint/);
+    await expect(insert("(name, price_quantity) VALUES ('x', 0)")).rejects.toThrow(/check constraint/);
+
+    // One row per material and dilution, ignoring case.
+    const { rows } = await server.db.query<{ id: string }>("INSERT INTO cabinet_materials (name) VALUES ('Hedione') RETURNING id");
+    await expect(insert("(name) VALUES ('HEDIONE')")).rejects.toThrow(/duplicate key/);
+    await insert("(name, dilution_percent) VALUES ('Hedione', 10)");
+
+    // Links go when their material is deleted.
+    await server.db.query("INSERT INTO cabinet_links (name_key, name, material_id) VALUES ('hedione', 'Hedione', $1)", [rows[0].id]);
+    await server.db.query("DELETE FROM cabinet_materials WHERE id = $1", [rows[0].id]);
+    const links = await server.db.query("SELECT * FROM cabinet_links");
+    expect(links.rows).toEqual([]);
   });
 
   it("refuses to run without DATABASE_URL", async () => {

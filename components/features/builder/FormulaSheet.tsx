@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { Fragment, useMemo, useState } from "react";
-import type { Formula, NoteRole } from "@/types";
+import type { CabinetMaterial, Formula, NoteRole } from "@/types";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import Notice from "@/components/ui/Notice";
 import { LAYER_DOT, LAYER_LABEL } from "@/components/ui/Tag";
 import NotePyramid from "@/components/features/NotePyramid";
 import { COST_LABEL, fmt } from "@/lib/format";
+import { analyzeFormula, dilutionLabel, roundUp, shoppingListText, type IngredientAnalysis } from "@/lib/cabinet/match";
+import { linkMaterialName } from "@/lib/hooks/useCabinet";
 
 const PRODUCT_TYPES = [
   { id: "edc", label: "Cologne", percent: 4 },
@@ -49,11 +51,66 @@ function formulaAsText(formula: Formula, volume: number, concentration: number):
 
 interface FormulaSheetProps {
   formula: Formula;
+  /** Your ingredient cabinet: when given (and not empty), rows show what you own and what to buy. */
+  cabinet?: CabinetMaterial[];
   saved: boolean;
   onSave: () => void;
 }
 
-export default function FormulaSheet({ formula, saved, onSave }: FormulaSheetProps) {
+/** What the batch needs from your bottle, e.g. "Use 0.36 g of your 10% in DPG. You have 4.5 g." */
+function stockMessage(row: IngredientAnalysis): string | null {
+  const stock = row.stock;
+  if (!stock) return null;
+  const { material, needed, status } = stock;
+  const use = `Use ${fmt(roundUp(needed))} ${material.unit} of your ${material.name} (${material.dilutionPercent >= 100 ? "neat" : dilutionLabel(material)}).`;
+  if (status === "unknown") return `${use} Amount on hand isn't recorded.`;
+  if (status === "short") return `${use} You only have ${fmt(material.amount!)} ${material.unit}.`;
+  return `${use} You have ${fmt(material.amount!)} ${material.unit}.`;
+}
+
+/** "I own this": link a formula name to one of your cabinet materials. */
+function LinkToCabinet({ name, cabinet }: { name: string; cabinet: CabinetMaterial[] }) {
+  const [materialId, setMaterialId] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const link = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      await linkMaterialName(materialId, name);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't link it.");
+      setSaving(false);
+    }
+  };
+  return (
+    <span className="flex flex-wrap items-center gap-2" onClick={(e) => e.stopPropagation()}>
+      <label className="text-ink-faint" htmlFor={`own-${name}`}>
+        I own this as
+      </label>
+      <select
+        id={`own-${name}`}
+        value={materialId}
+        onChange={(e) => setMaterialId(e.target.value)}
+        className="h-8 max-w-56 rounded-sm border border-line bg-card px-2 text-sm"
+      >
+        <option value="">Choose from your cabinet…</option>
+        {cabinet.map((m) => (
+          <option key={m.id} value={m.id}>
+            {m.name}
+            {m.dilutionPercent < 100 ? ` (${dilutionLabel(m)})` : ""}
+          </option>
+        ))}
+      </select>
+      <Button size="sm" variant="secondary" onClick={link} disabled={!materialId} isLoading={saving}>
+        Link
+      </Button>
+      {error && <span className="text-alert">{error}</span>}
+    </span>
+  );
+}
+
+export default function FormulaSheet({ formula, cabinet, saved, onSave }: FormulaSheetProps) {
   const [volume, setVolume] = useState(50);
   const [concentration, setConcentration] = useState(() => defaultConcentration(formula));
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -69,6 +126,24 @@ export default function FormulaSheet({ formula, saved, onSave }: FormulaSheetPro
   }, [formula.ingredients]);
 
   const hasDilutions = formula.ingredients.some((ing) => ing.dilution && ing.dilution !== "100%");
+
+  // Only once there's a cabinet to compare against (an empty one would mark everything "buy").
+  const analysis = useMemo(
+    () => (cabinet && cabinet.length > 0 ? analyzeFormula(formula.ingredients, cabinet, concentrate) : null),
+    [cabinet, formula.ingredients, concentrate]
+  );
+  const columns = analysis ? 5 : 4;
+  const [copiedList, setCopiedList] = useState(false);
+  const copyShoppingList = async () => {
+    if (!analysis) return;
+    try {
+      await navigator.clipboard.writeText(shoppingListText(formula.name, `${volume} ml at ${concentration}%`, analysis.missing));
+      setCopiedList(true);
+      setTimeout(() => setCopiedList(false), 1800);
+    } catch {
+      // clipboard blocked — nothing else to do
+    }
+  };
 
   const copy = async () => {
     try {
@@ -144,7 +219,18 @@ export default function FormulaSheet({ formula, saved, onSave }: FormulaSheetPro
       {/* Batch calculator + table */}
       <section className="mt-12">
         <div className="mb-5 flex flex-wrap items-end justify-between gap-6">
-          <h3 className="text-3xl">The formula</h3>
+          <div>
+            <h3 className="text-3xl">The formula</h3>
+            {analysis && (
+              <p className="mt-1 text-sm text-ink-soft">
+                You own <span className="tabular text-ink">{analysis.ownedCount}</span> of{" "}
+                <span className="tabular">{analysis.rows.length}</span> materials
+                {analysis.short.length > 0 && (
+                  <span className="text-alert"> · {analysis.short.length} running short for this batch</span>
+                )}
+              </p>
+            )}
+          </div>
           <div className="flex flex-wrap gap-6 print:hidden">
             <fieldset>
               <legend className="eyebrow mb-2">Strength</legend>
@@ -234,11 +320,13 @@ export default function FormulaSheet({ formula, saved, onSave }: FormulaSheetPro
                 <th className="eyebrow px-4 py-3 text-right font-semibold">% of concentrate</th>
                 <th className="eyebrow px-4 py-3 text-right font-semibold">Amount</th>
                 <th className="eyebrow px-4 py-3 text-right font-semibold">Cost</th>
+                {analysis && <th className="eyebrow px-4 py-3 font-semibold">Cabinet</th>}
               </tr>
             </thead>
             <tbody>
-              {formula.ingredients.map((ing) => {
+              {formula.ingredients.map((ing, index) => {
                 const role = ing.role ?? "middle";
+                const own = analysis?.rows[index];
                 const amount = (concentrate * ing.percentage) / 100;
                 const isOpen = expanded === ing.ingredientId;
                 return (
@@ -268,11 +356,30 @@ export default function FormulaSheet({ formula, saved, onSave }: FormulaSheetPro
                       <td className="px-4 py-3 text-right text-ink-faint" title={ing.costTier ? COST_LABEL[ing.costTier].label : undefined}>
                         {ing.costTier ? COST_LABEL[ing.costTier].symbol : "—"}
                       </td>
+                      {own && (
+                        <td className="whitespace-nowrap px-4 py-3">
+                          {own.owned.length > 0 ? (
+                            <span className={own.stock?.status === "short" ? "text-alert" : "text-ink-soft"}>
+                              ✓ In cabinet{own.stock?.status === "short" && " · short"}
+                            </span>
+                          ) : (
+                            <span className="text-resin">○ Need to buy</span>
+                          )}
+                        </td>
+                      )}
                     </tr>
                     {isOpen && (
                       <tr className="border-b border-line/70 bg-paper/60">
-                        <td colSpan={4} className="px-4 pb-4 pl-9 pt-1 text-ink-soft">
+                        <td colSpan={columns} className="px-4 pb-4 pl-9 pt-1 text-ink-soft">
                           {ing.reason && <p className="leading-relaxed">{ing.reason}</p>}
+                          {own && own.owned.length > 0 && (
+                            <p className={`mt-2 ${own.stock?.status === "short" ? "text-alert" : ""}`}>{stockMessage(own)}</p>
+                          )}
+                          {own && own.owned.length === 0 && cabinet && (
+                            <div className="mt-2 print:hidden">
+                              <LinkToCabinet name={ing.ingredientName} cabinet={cabinet} />
+                            </div>
+                          )}
                           {ing.safetyNote && <p className="mt-2 text-alert">{ing.safetyNote}</p>}
                           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
                             {ing.substitutes && ing.substitutes.length > 0 && (
@@ -301,13 +408,13 @@ export default function FormulaSheet({ formula, saved, onSave }: FormulaSheetPro
                 <td className="px-4 py-3 font-medium">Perfume concentrate</td>
                 <td className="tabular px-4 py-3 text-right">100%</td>
                 <td className="tabular px-4 py-3 text-right font-medium">{fmt(concentrate)} ml</td>
-                <td />
+                <td colSpan={columns - 3} />
               </tr>
               <tr>
                 <td className="px-4 pb-3 text-ink-soft">+ Perfumer’s alcohol</td>
                 <td />
                 <td className="tabular px-4 pb-3 text-right text-ink-soft">{fmt(alcohol)} ml</td>
-                <td />
+                <td colSpan={columns - 3} />
               </tr>
             </tfoot>
           </table>
@@ -316,7 +423,41 @@ export default function FormulaSheet({ formula, saved, onSave }: FormulaSheetPro
           Amounts are by volume; for most materials 1 ml ≈ 1 g, and perfumers prefer weighing on a 0.01 g scale.
           {hasDilutions && " Materials marked “at 10%” or “at 1%” are weighed as pre-made dilutions, so the true strength is slightly lower than shown."}{" "}
           Select a row to see why it’s there.
+          {analysis && analysis.missing.length > 0 && " Select a “Need to buy” row to mark a material you already own under another name."}
         </p>
+
+        {analysis && analysis.missing.length > 0 && (
+          <section aria-labelledby="shopping-list-heading" className="mt-8 rounded-sm border border-line bg-card p-5">
+            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
+              <h4 id="shopping-list-heading" className="text-2xl">Shopping list</h4>
+              <span className="text-sm text-ink-faint">
+                for this {fmt(volume)} ml batch at {fmt(concentration)}%
+              </span>
+            </div>
+            <ul className="divide-y divide-line/70 text-sm">
+              {analysis.missing.map(({ ingredient, amount, dilution }) => (
+                <li key={ingredient.ingredientId} className="flex flex-wrap items-baseline justify-between gap-2 py-2">
+                  <span className="font-medium text-ink">{ingredient.ingredientName}</span>
+                  <span className="flex flex-wrap items-baseline gap-4 text-ink-soft">
+                    <span className="tabular">
+                      {dilution < 100
+                        ? `at least ${fmt(roundUp((amount * dilution) / 100))} g neat, to make ${fmt(roundUp(amount))} ml at ${dilution}%`
+                        : `at least ${fmt(roundUp(amount))} g`}
+                    </span>
+                    <Link href={`/ingredients?q=${encodeURIComponent(ingredient.ingredientName)}`} className="link print:hidden">
+                      Material profile →
+                    </Link>
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-4 print:hidden">
+              <Button size="sm" variant="secondary" onClick={copyShoppingList}>
+                {copiedList ? "Copied" : "Copy shopping list"}
+              </Button>
+            </div>
+          </section>
+        )}
       </section>
 
       {/* Reference & extras */}

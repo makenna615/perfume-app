@@ -315,11 +315,20 @@ ${FORMULA_SCHEMA}`,
   };
 }
 
+/**
+ * A formula from materials the user owns. With `allowPurchases` > 0 the model may add that many
+ * materials they don't own, only where they clearly improve the result.
+ */
 export function getFormulaFromIngredientsPrompt(
   ingredients: string[],
-  optimizationMode: OptimizationMode = "balanced"
+  optimizationMode: OptimizationMode = "balanced",
+  allowPurchases = 0
 ): PromptPair {
-  const list = ingredients.map((item) => `- ${item.slice(0, 80)}`).join("\n");
+  const list = ingredients.map((item) => `- ${item.slice(0, 120)}`).join("\n");
+  const ownRule =
+    allowPurchases > 0
+      ? `- Prefer the user's materials. You may add at most ${allowPurchases} material${allowPurchases === 1 ? "" : "s"} they do not own, only if each clearly improves the formula; say why in its "reason". Use the user's names exactly as listed for materials they own.`
+      : "- Do not add materials the user did not list. Use the user's names exactly as listed.";
   return {
     system: PERFUMER_SYSTEM,
     temperature: 0.4,
@@ -327,12 +336,12 @@ export function getFormulaFromIngredientsPrompt(
     prompt: `The user owns ONLY these materials:
 ${list}
 
-Write the best formula possible using only these materials (you may leave some out if they clash — say so in "warnings").
+Write the best formula possible ${allowPurchases > 0 ? "mainly from" : "using only"} these materials (you may leave some out if they clash — say so in "warnings"). A dilution after a name (e.g. "at 10% in DPG") is how the user stocks it.
 
 ${getOptimizationGuide(optimizationMode)}
 
 Rules for this mode:
-- Do not add materials the user did not list. The 6–12 material rule does not apply; use what they have.
+${ownRule} The 6–12 material rule does not apply; use what they have.
 - If an item is a marketing note rather than a material (e.g. "white musk", "ocean", "amber"), interpret it as the most likely real material or fragrance-oil type and add a warning explaining the assumption.
 - If an item is a fragrance oil or "dupe oil" rather than a raw material, treat it as a pre-made accord.
 - If the materials cannot form a complete top/middle/base structure, still balance what is there, explain the gap in "warnings" and add "suggestedAdditions" (1–3 real materials that would complete it).

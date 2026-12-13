@@ -8,7 +8,8 @@ export function useSearchIngredients() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<MaterialSearchResult | null>(null);
 
-  const search = async (query: string) => {
+  /** Runs a search; also returns the result (null on failure) for callers that need it directly. */
+  const search = async (query: string): Promise<MaterialSearchResult | null> => {
     setLoading(true);
     setError(null);
     try {
@@ -18,9 +19,11 @@ export function useSearchIngredients() {
         throw new Error(payload.error || "Search failed");
       }
       setResult(payload.data);
+      return payload.data;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Search failed");
       setResult(null);
+      return null;
     } finally {
       setLoading(false);
     }

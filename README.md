@@ -26,8 +26,9 @@ Building it brought its own challenge. General-purpose AI is confidently wrong a
 | | |
 |---|---|
 | **Discover** | Find alternatives to a perfume — labelled as a near-identical dupe, close alternative, flanker or same family, with the notes they really share and how they differ. Look up any perfume's note pyramid, accords, performance and best seasons — including niche and indie releases, found via web search with links to the sources. |
-| **Compose** | Describe a memory ("a rainy pine forest at dusk"), list the materials on your shelf, or name a perfume to reinterpret. Get a weighable formula of real, purchasable materials at realistic levels, with safety notes and a batch calculator for any strength and bottle size. |
+| **Compose** | Describe a memory ("a rainy pine forest at dusk"), compose from the materials in your cabinet, or name a perfume to reinterpret. Get a weighable formula of real, purchasable materials at realistic levels, with safety notes and a batch calculator for any strength and bottle size. |
 | **Materials** | Learn what's behind a note — e.g. "white musk" → Galaxolide, Habanolide, Ethylene Brassylate — with typical usage, dilution, allergens and safety restrictions. |
+| **Cabinet** | The raw materials I own, with dilution, solvent, amount, supplier and price. Compose formulas from only what's in the cabinet (or allow up to two purchases); every formula marks which materials I own, warns when a bottle runs short for the batch (converting between dilutions), and lists what I'd need to buy. |
 | **Shelf** | My collection, bottle by bottle — add perfumes one at a time or paste a whole list. Each bottle stands in a lit display niche as an AI studio render made from the brand's real product photo. A [read-only public version](https://memories-into-perfumes.vercel.app/collection) shows the collection to visitors, and shared links get a preview card of the bottles. |
 
 ![The public collection in dark mode](docs/screenshots/collection-dark.jpg)
@@ -62,13 +63,18 @@ Lookups check Fragrantica first, then the model's own knowledge, and only then r
 
 ![My private shelf with AI studio renders](docs/screenshots/shelf.jpg)
 
+### An ingredient cabinet that checks the maths
+- Materials are matched by name across spellings ("Jasmin absolue" = "jasmine absolute", "Bergamot oil" = "Bergamot"), and any formula name can be linked to a bottle by hand.
+- Stock checks convert between dilutions: 0.5 g of pure material from a 10% bottle needs 5 g of that bottle.
+- When composing from the cabinet, the server reads the picked materials itself and flags any formula that uses more unowned materials than allowed.
+
 ### Security
 - Every page and API route sits behind a password login with signed sessions and rate limiting; I upgraded Next.js to close known login-bypass vulnerabilities and tested the fix by trying to break in.
 - The server downloads images from addresses found on the web, so every download is checked against private and internal networks. Testing caught a real bypass in an early version, which I fixed.
 - Uploaded photos are re-encoded to strip hidden data such as phone GPS location.
 
 ### Testing
-About 490 automated tests and 35 browser tests run on every push in GitHub Actions. They need no secrets and never touch real data.
+About 670 automated tests and 40 browser tests run on every push in GitHub Actions. They need no secrets and never touch real data.
 - **Real database, no cloud:** the app's own SQL and migrations run against an in-memory Postgres (PGlite) behind a small server that speaks the same HTTP protocol as Neon, so the production database driver is tested unmodified.
 - **Security tests:** every private route returns 401 without a valid session (including forged and expired ones); the public page never exposes private notes, sizes, wishlist items or storage paths; image downloads reject private networks, redirects into them and oversized files; login rate limiting holds.
 - **Browser tests (Playwright):** the production build runs end to end: logging in and out, adding, editing and removing perfumes, the public collection, the AI features in mock mode, dark mode without a flash, and accessibility scans (WCAG 2.1 AA) in both themes.

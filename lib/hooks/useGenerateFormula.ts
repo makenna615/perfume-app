@@ -11,7 +11,9 @@ export function useGenerateFormula() {
   const generate = async (
     mode: BuilderMode,
     input: string,
-    optimizationMode: OptimizationMode = "balanced"
+    optimizationMode: OptimizationMode = "balanced",
+    /** Compose from these cabinet materials; allow the model to add up to N you don't own (0 or 2). */
+    cabinet?: { materialIds: string[]; allowPurchases: number }
   ) => {
     setLoading(true);
     setError(null);
@@ -19,7 +21,7 @@ export function useGenerateFormula() {
       const response = await fetch("/api/builder/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode, input, optimizationMode }),
+        body: JSON.stringify({ mode, input, optimizationMode, ...(cabinet ?? {}) }),
       });
       const payload = (await response.json()) as ApiResponse<Formula>;
       if (!response.ok || !payload.success || !payload.data) {

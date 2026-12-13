@@ -30,9 +30,9 @@ export async function startNeonServer(port = 0, { isReady = () => true }: { isRe
     } catch {
       return send(400, { message: "Invalid JSON." });
     }
-    // Test-only helper: empty the shelf between end-to-end tests.
+    // Test-only helper: empty the shelf and cabinet between end-to-end tests.
     if (req.url === "/__reset") {
-      await db.exec("TRUNCATE shelf_perfumes");
+      await db.exec("TRUNCATE shelf_perfumes, cabinet_links, cabinet_materials");
       return send(200, { ok: true });
     }
     const result = await handleNeonRequest(db, body);
