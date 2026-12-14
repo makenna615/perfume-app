@@ -32,6 +32,41 @@ for (const theme of ["light", "dark"] as const) {
       await visitorContext.close();
     });
 
+    test("notebook list and a formula with a batch and notes", async ({ page }) => {
+      await logIn(page, "/builder");
+      const formula = {
+        name: "Lantern Rain",
+        olfactiveFamily: "Woody aromatic",
+        tips: [],
+        warnings: [],
+        ingredients: [
+          { ingredientName: "Hedione", percentage: 60, role: "middle", dilution: "100%" },
+          { ingredientName: "Ambroxan", percentage: 40, role: "base", dilution: "10%" },
+        ],
+      };
+      const created = await page.request.post("/api/notebook", { data: { formula } });
+      expect(created.status()).toBe(201);
+      const { data } = await created.json();
+      const mixedOn = new Date(Date.now() - 8 * 86_400_000).toISOString().slice(0, 10);
+      const logged = await page.request.post(`/api/notebook/versions/${data.versions[0].id}/batches`, {
+        data: { mixedOn, sizeMl: 30, concentrationPercent: 18, macerationDays: 28 },
+      });
+      const batchId = (await logged.json()).data.versions[0].batches[0].id;
+      await page.request.post(`/api/notebook/batches/${batchId}/notes`, { data: { checkpoint: "fresh", rating: 3, notes: "Sharp", notedOn: mixedOn } });
+
+      await page.goto("/builder?tab=notebook");
+      await expect(page.getByRole("link", { name: "Lantern Rain" })).toBeVisible();
+      await expectNoViolations(page, "/builder?tab=notebook");
+      await page.goto(`/builder/notebook/${data.id}`);
+      await expect(page.getByRole("article", { name: /^Batch 1/ })).toContainText("Sharp");
+      await expectNoViolations(page, "/builder/notebook/[id]");
+
+      // On a phone the recipe table scrolls sideways; the page itself must not.
+      await page.setViewportSize({ width: 375, height: 800 });
+      await expectNoViolations(page, "/builder/notebook/[id] on a phone");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    });
+
     for (const path of ["/", "/discover", "/builder", "/ingredients", "/cabinet", "/shelf"]) {
       test(`signed-in page ${path}`, async ({ page }) => {
         await logIn(page, path);

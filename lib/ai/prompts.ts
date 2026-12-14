@@ -13,6 +13,7 @@
 // 4. Few-shot examples must themselves be accurate — the model copies them.
 
 import type { AIRequest } from "./types";
+import type { Formula } from "@/types";
 
 export type OptimizationMode = "balanced" | "longevity" | "projection";
 
@@ -347,6 +348,63 @@ ${ownRule} The 6–12 material rule does not apply; use what they have.
 - If the materials cannot form a complete top/middle/base structure, still balance what is there, explain the gap in "warnings" and add "suggestedAdditions" (1–3 real materials that would complete it).
 ${FORMULA_SCHEMA}
 Also include: "suggestedAdditions": [{ "name": string, "role": "top" | "middle" | "base", "why": string }]`,
+  };
+}
+
+export interface RevisionContext {
+  /** The version being revised. */
+  current: Formula;
+  /** What the user wants changed. */
+  request: string;
+  /** How batches of this version smelled, e.g. "1 week (3 of 5): Fir too loud". */
+  smellNotes: string[];
+  /** When set, the materials the user owns (with dilutions); the revision should use only these. */
+  cabinet: string[] | null;
+  allowPurchases: number;
+}
+
+/**
+ * The next version of a formula: the model changes the current recipe as asked, using what the
+ * user noticed when smelling it, and explains each change.
+ */
+export function getFormulaRevisionPrompt(context: RevisionContext): PromptPair {
+  const { current, request, smellNotes, cabinet, allowPurchases } = context;
+  const recipe = current.ingredients
+    .map((i) => `- ${JSON.stringify(i.ingredientName.slice(0, 120))} · ${i.role ?? "middle"} · ${i.percentage}% · dilution ${i.dilution ?? "100%"}`)
+    .join("\n");
+  const notes = smellNotes.length
+    ? smellNotes.map((n) => `- ${JSON.stringify(n.slice(0, 400))}`).join("\n")
+    : "- (no notes yet)";
+  const ownRule = !cabinet
+    ? "- You may use any purchasable materials."
+    : allowPurchases > 0
+      ? `- Use the materials the user owns (listed below). You may use at most ${allowPurchases} material${allowPurchases === 1 ? "" : "s"} they do not own, only if each clearly improves the formula; say why in its "reason".`
+      : "- Use only the materials the user owns (listed below). Do not add materials they do not own.";
+  const owned = cabinet ? `\nThe user owns:\n${cabinet.map((m) => `- ${JSON.stringify(m.slice(0, 120))}`).join("\n")}\n` : "";
+
+  return {
+    system: PERFUMER_SYSTEM,
+    temperature: 0.4,
+    maxTokens: 3200,
+    prompt: `Revise this formula into its next version. Keep what works; change only what the request and the smell notes call for.
+
+Current formula, ${quoteInput(current.name)} (material · role · share of concentrate · dilution):
+${recipe}
+
+What the user wants changed: ${quoteInput(request)}
+
+How batches of the current version smelled (oldest first):
+${notes}
+${owned}
+Rules for this revision:
+${ownRule}
+- Keep the formula's name and character unless the request asks otherwise; set "formulaName" to ${quoteInput(current.name)}.
+- Make the smallest set of changes that addresses the request. Unchanged materials keep their exact names.
+- Percentages are shares of the concentrate and must sum to 100.
+- In "keyDifferences", list 2–4 changes you made and why, each in one sentence (e.g. "Fir balsam down to 8%: it dominated at one week.").
+${getOptimizationGuide(current.optimizationMode ?? "balanced")}
+${FORMULA_SCHEMA}
+Also include: "keyDifferences": string[]`,
   };
 }
 

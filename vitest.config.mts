@@ -60,7 +60,7 @@ export default defineConfig({
       // UI code is exercised by the Playwright suite, which this report can't see.
       thresholds: {
         "proxy.ts": { lines: 100, branches: 100, functions: 100 },
-        "lib/{auth,db,shelf,ai,cabinet}/**": { lines: 95, branches: 85, functions: 90 },
+        "lib/{auth,db,shelf,ai,cabinet,notebook}/**": { lines: 95, branches: 85, functions: 90 },
         "app/api/**": { lines: 90, branches: 75, functions: 90 },
         "app/collection/render/**": { lines: 100, branches: 80 },
       },

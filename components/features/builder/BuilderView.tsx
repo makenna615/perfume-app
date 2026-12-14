@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
-import type { BuilderMode, Formula, OptimizationMode } from "@/types";
+import type { BuilderMode, OptimizationMode } from "@/types";
 import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
 import Textarea from "@/components/ui/Textarea";
@@ -13,6 +13,8 @@ import Notice from "@/components/ui/Notice";
 import FormulaSheet from "@/components/features/builder/FormulaSheet";
 import CabinetPicker from "@/components/features/builder/CabinetPicker";
 import { useGenerateFormula } from "@/lib/hooks/useGenerateFormula";
+import SaveToNotebook from "@/components/features/notebook/SaveToNotebook";
+import NotebookList from "@/components/features/notebook/NotebookList";
 import { useNotebook } from "@/lib/hooks/useNotebook";
 import { useCabinet } from "@/lib/hooks/useCabinet";
 
@@ -51,14 +53,13 @@ function isMode(value: string | null): value is BuilderMode {
   return value === "vibe" || value === "ingredients" || value === "inspired";
 }
 
-export default function BuilderView() {
+function ComposeTab() {
   const params = useSearchParams();
   const initialMode = params.get("mode");
   const [mode, setMode] = useState<BuilderMode>(isMode(initialMode) ? initialMode : "vibe");
   const [input, setInput] = useState(params.get("q") ?? "");
   const [optimization, setOptimization] = useState<OptimizationMode>("balanced");
-  const { generate, formula, setFormula, loading, error } = useGenerateFormula();
-  const notebook = useNotebook();
+  const { generate, formula, loading, error } = useGenerateFormula();
   const cabinet = useCabinet();
   // Which cabinet materials to compose from (null = all of them, including ones added later).
   const [picked, setPicked] = useState<Set<string> | null>(null);
@@ -76,11 +77,6 @@ export default function BuilderView() {
     } else {
       await generate(mode, input, optimization);
     }
-  };
-
-  const open = (saved: Formula) => {
-    setFormula(saved);
-    document.getElementById("formula")?.scrollIntoView({ behavior: "smooth" });
   };
 
   return (
@@ -207,42 +203,55 @@ export default function BuilderView() {
             key={formula.createdAt ?? formula.id}
             formula={formula}
             cabinet={cabinet.ready ? cabinet.materials : undefined}
-            saved={notebook.isSaved(formula.id)}
-            onSave={() => setFormula(notebook.save(formula))}
+            actions={<SaveToNotebook formula={formula} />}
           />
         )}
       </section>
 
-      {notebook.formulas.length > 0 && (
-        <section className="mt-20 border-t border-line pt-10 print:hidden">
-          <div className="mb-6 flex items-baseline justify-between">
-            <h2 className="text-4xl">Your notebook</h2>
-            <span className="text-sm text-ink-faint">Saved in this browser</span>
-          </div>
-          <ul className="grid overflow-hidden rounded-sm border-l border-t border-line sm:grid-cols-2 lg:grid-cols-3">
-            {notebook.formulas.map((saved) => (
-              <li key={saved.id} className="group relative border-b border-r border-line bg-card p-5">
-                <button onClick={() => open(saved)} className="block w-full cursor-pointer text-left">
-                  <p className="eyebrow mb-1">{saved.olfactiveFamily ?? "Formula"}</p>
-                  <p className="font-display text-2xl leading-tight group-hover:text-resin">{saved.name}</p>
-                  <p className="mt-2 line-clamp-2 text-sm text-ink-soft">{saved.input}</p>
-                  <p className="mt-3 text-xs text-ink-faint">
-                    {saved.ingredients.length} materials
-                    {saved.createdAt && ` · ${new Date(saved.createdAt).toLocaleDateString()}`}
-                  </p>
-                </button>
-                <button
-                  onClick={() => saved.id && notebook.remove(saved.id)}
-                  className="absolute right-3 top-3 cursor-pointer rounded-full px-2 text-ink-faint opacity-0 transition-opacity hover:text-alert group-hover:opacity-100 focus:opacity-100"
-                  aria-label={`Delete ${saved.name}`}
-                >
-                  ×
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+    </>
+  );
+}
+
+/**
+ * Compose has two tabs: composing a formula, and the notebook of formulas you're refining.
+ * The tabs are links (?tab=notebook), so the back button and bookmarks work. Compose stays
+ * mounted while the notebook is shown, so a formula you just composed isn't lost.
+ */
+export default function BuilderView() {
+  const params = useSearchParams();
+  const onNotebook = params.get("tab") === "notebook";
+  const { summaries, ready } = useNotebook();
+  const tabs = [
+    { href: "/builder", label: "Compose", current: !onNotebook, count: null },
+    { href: "/builder?tab=notebook", label: "Notebook", current: onNotebook, count: ready ? summaries.length : null },
+  ];
+  return (
+    <>
+      <nav aria-label="Compose or notebook" className="mt-10 flex gap-8 border-b border-line print:hidden">
+        {tabs.map((tab) => (
+          <Link
+            key={tab.href}
+            href={tab.href}
+            scroll={false}
+            aria-current={tab.current ? "page" : undefined}
+            className={`-mb-px flex items-center gap-2 border-b-2 pb-3 text-sm font-medium transition-colors ${
+              tab.current ? "border-ink text-ink" : "border-transparent text-ink-soft hover:text-ink"
+            }`}
+          >
+            {tab.label}
+            {tab.count !== null && (
+              <span className="rounded-full bg-paper-deep px-2 text-xs tabular-nums text-ink-soft">
+                {tab.count}
+                <span className="sr-only"> formulas</span>
+              </span>
+            )}
+          </Link>
+        ))}
+      </nav>
+      <div hidden={onNotebook}>
+        <ComposeTab />
+      </div>
+      {onNotebook && <NotebookList />}
     </>
   );
 }

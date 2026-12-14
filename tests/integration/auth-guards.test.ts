@@ -12,6 +12,14 @@ import * as cabinet from "@/app/api/cabinet/route";
 import * as cabinetBulk from "@/app/api/cabinet/bulk/route";
 import * as cabinetItem from "@/app/api/cabinet/[id]/route";
 import * as cabinetLinks from "@/app/api/cabinet/[id]/links/route";
+import * as notebook from "@/app/api/notebook/route";
+import * as notebookItem from "@/app/api/notebook/[id]/route";
+import * as notebookVersions from "@/app/api/notebook/[id]/versions/route";
+import * as notebookBatches from "@/app/api/notebook/versions/[id]/batches/route";
+import * as notebookRevise from "@/app/api/notebook/versions/[id]/revise/route";
+import * as notebookBatch from "@/app/api/notebook/batches/[id]/route";
+import * as notebookNotes from "@/app/api/notebook/batches/[id]/notes/route";
+import * as notebookNote from "@/app/api/notebook/notes/[id]/route";
 import { authCookieName } from "@/lib/auth/session";
 import { fakeAI } from "../support/fake-ai";
 import { blobStore } from "../support/fake-blob";
@@ -31,8 +39,7 @@ beforeEach(() => {
 });
 
 type Handler = (req: never, ctx: never) => Promise<Response>;
-const ID_PLACEHOLDER = "{id}";
-const CABINET_ID_PLACEHOLDER = "{cid}";
+const VALID_FORMULA = { name: "Intruder", ingredients: [{ ingredientName: "Hedione", percentage: 100 }] };
 
 /**
  * Every private API route: the shelf, its photos, the ingredient cabinet, and the AI features
@@ -65,7 +72,48 @@ const PROTECTED: Array<[string, string, Handler, unknown?]> = [
   ["DELETE", "/api/cabinet/{cid}/links", cabinetLinks.DELETE as Handler, { name: "Secret link" }],
   // Composing from the cabinet reads it, so this must be guarded too.
   ["POST", "/api/builder/generate", builder.POST as Handler, { mode: "ingredients", materialIds: ["{cid}", "{cid}"] }],
+  // The lab notebook: private recipes and notes, cabinet stock changes, and AI revisions.
+  ["GET", "/api/notebook", notebook.GET as Handler],
+  ["POST", "/api/notebook", notebook.POST as Handler, { formula: VALID_FORMULA }],
+  ["GET", "/api/notebook/{fid}", notebookItem.GET as Handler],
+  ["PATCH", "/api/notebook/{fid}", notebookItem.PATCH as Handler, { name: "Intruder" }],
+  ["DELETE", "/api/notebook/{fid}", notebookItem.DELETE as Handler],
+  ["POST", "/api/notebook/{fid}/versions", notebookVersions.POST as Handler, { formula: VALID_FORMULA, source: "manual" }],
+  ["POST", "/api/notebook/versions/{vid}/batches", notebookBatches.POST as Handler, { mixedOn: "2026-12-13", sizeMl: 50, concentrationPercent: 18, macerationDays: 28, deduct: true }],
+  ["POST", "/api/notebook/versions/{vid}/revise", notebookRevise.POST as Handler, { request: "more woody" }],
+  ["DELETE", "/api/notebook/batches/{bid}", notebookBatch.DELETE as Handler, { restoreStock: true }],
+  ["POST", "/api/notebook/batches/{bid}/notes", notebookNotes.POST as Handler, { checkpoint: "extra", notes: "Intruder", notedOn: "2026-12-13" }],
+  ["PATCH", "/api/notebook/notes/{nid}", notebookNote.PATCH as Handler, { notes: "Intruder" }],
+  ["DELETE", "/api/notebook/notes/{nid}", notebookNote.DELETE as Handler],
 ];
+
+const NOTEBOOK_TABLES = ["notebook_formulas", "notebook_versions", "notebook_batches", "notebook_batch_usage", "notebook_smell_notes"];
+
+/** A formula with a version, a batch that used cabinet stock, and a smell note. */
+async function seedNotebook(cid: string) {
+  const q = async (sql: string, values: unknown[] = []) => (await t.db.query<{ id: string }>(sql, values)).rows[0].id;
+  const fid = await q("INSERT INTO notebook_formulas (name) VALUES ('Secret formula') RETURNING id");
+  const vid = await q(
+    "INSERT INTO notebook_versions (formula_id, version_number, source, formula) VALUES ($1, 1, 'compose', $2) RETURNING id",
+    [fid, JSON.stringify({ name: "Secret formula", ingredients: [{ ingredientId: "secret-stock", ingredientName: "Secret stock", percentage: 100 }], tips: [], warnings: [] })]
+  );
+  const bid = await q(
+    "INSERT INTO notebook_batches (version_id, mixed_on, size_ml, concentration_percent, maceration_days) VALUES ($1, '2026-12-01', 10, 20, 28) RETURNING id",
+    [vid]
+  );
+  await t.db.query("INSERT INTO notebook_batch_usage (batch_id, material_id, amount) VALUES ($1, $2, 1)", [bid, cid]);
+  const nid = await q(
+    "INSERT INTO notebook_smell_notes (batch_id, checkpoint, rating, notes, noted_on) VALUES ($1, 'fresh', 3, 'secret', '2026-12-01') RETURNING id",
+    [bid]
+  );
+  return { "{fid}": fid, "{vid}": vid, "{bid}": bid, "{nid}": nid };
+}
+
+async function notebookState() {
+  const state: Record<string, unknown[]> = {};
+  for (const table of NOTEBOOK_TABLES) state[table] = (await t.db.query(`SELECT * FROM ${table}`)).rows;
+  return state;
+}
 
 describe.each(PROTECTED)("%s %s", (method, path, handler, body) => {
   it.each([
@@ -81,16 +129,19 @@ describe.each(PROTECTED)("%s %s", (method, path, handler, body) => {
     const cid = rows[0].id;
     await t.db.query("INSERT INTO cabinet_links (name_key, name, material_id) VALUES ('link secret', 'Secret link', $1)", [cid]);
     const cabinetBefore = await t.db.query("SELECT m.*, (SELECT count(*) FROM cabinet_links) AS links FROM cabinet_materials m");
-    const withIds = (value: unknown) => JSON.parse(JSON.stringify(value ?? null).replaceAll(CABINET_ID_PLACEHOLDER, cid));
+    const ids = { "{id}": id, "{cid}": cid, ...(await seedNotebook(cid)) };
+    const notebookBefore = await notebookState();
+    const fill = (text: string) => Object.entries(ids).reduce((out, [key, value]) => out.replaceAll(key, value), text);
+    const placeholder = Object.keys(ids).find((key) => path.includes(key));
 
     const res = await handler(
-      (await request(path.replace(ID_PLACEHOLDER, id).replace(CABINET_ID_PLACEHOLDER, cid), {
+      (await request(fill(path), {
         method,
-        body: body === undefined ? undefined : withIds(body),
+        body: body === undefined ? undefined : JSON.parse(fill(JSON.stringify(body))),
         auth: false,
         cookie,
       })) as never,
-      params({ id: path.includes(CABINET_ID_PLACEHOLDER) ? cid : id }) as never
+      params({ id: placeholder ? ids[placeholder as keyof typeof ids] : id }) as never
     );
 
     expect(res.status).toBe(401);
@@ -102,6 +153,7 @@ describe.each(PROTECTED)("%s %s", (method, path, handler, body) => {
     expect((await t.db.query("SELECT m.*, (SELECT count(*) FROM cabinet_links) AS links FROM cabinet_materials m")).rows).toEqual(
       cabinetBefore.rows
     );
+    expect(await notebookState()).toEqual(notebookBefore);
     expect(fakeAI.calls).toHaveLength(0);
     expect(blobStore.files.size).toBe(0);
   });

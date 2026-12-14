@@ -35,5 +35,5 @@ export function useGenerateFormula() {
     }
   };
 
-  return { generate, formula, setFormula, loading, error };
+  return { generate, formula, loading, error };
 }

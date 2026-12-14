@@ -30,7 +30,7 @@ const amountOf = (material: string) => {
 
 describe("FormulaSheet batch calculator", () => {
   it("scales each material to the bottle size and strength (default 50 ml at 18%)", () => {
-    render(<FormulaSheet formula={FORMULA} saved={false} onSave={() => {}} />);
+    render(<FormulaSheet formula={FORMULA} />);
 
     // 50 ml × 18% = 9 ml of concentrate.
     expect(amountOf("Bergamot")).toBe("1.8 ml");
@@ -39,7 +39,7 @@ describe("FormulaSheet batch calculator", () => {
   });
 
   it("recalculates when the bottle size or strength changes", async () => {
-    render(<FormulaSheet formula={FORMULA} saved={false} onSave={() => {}} />);
+    render(<FormulaSheet formula={FORMULA} />);
 
     await userEvent.click(screen.getByRole("button", { name: "100 ml" }));
     await userEvent.click(screen.getByRole("button", { name: "Extrait" })); // 25%
@@ -49,7 +49,7 @@ describe("FormulaSheet batch calculator", () => {
   });
 
   it("keeps typed values within safe limits", async () => {
-    render(<FormulaSheet formula={FORMULA} saved={false} onSave={() => {}} />);
+    render(<FormulaSheet formula={FORMULA} />);
     const strength = screen.getByRole("spinbutton", { name: "Concentration percent" });
 
     await userEvent.clear(strength);
@@ -59,13 +59,38 @@ describe("FormulaSheet batch calculator", () => {
   });
 
   it("uses the model's recommended strength when it is sensible", () => {
-    render(<FormulaSheet formula={{ ...FORMULA, recommendedConcentration: { type: "EDT", percent: 10 } }} saved={false} onSave={() => {}} />);
+    render(<FormulaSheet formula={{ ...FORMULA, recommendedConcentration: { type: "EDT", percent: 10 } }} />);
     expect(screen.getByRole("spinbutton", { name: "Concentration percent" })).toHaveValue(10);
   });
 
   it("shows diluted materials", () => {
-    render(<FormulaSheet formula={FORMULA} saved={false} onSave={() => {}} />);
+    render(<FormulaSheet formula={FORMULA} />);
     expect(within(screen.getByText("Cedarwood").closest("tr")!).getByText("at 10%")).toBeInTheDocument();
+  });
+});
+
+describe("FormulaSheet material details", () => {
+  it("shows hand-entered percentages exactly, so a trace amount isn't 0%", () => {
+    const [first, second] = FORMULA.ingredients;
+    render(<FormulaSheet formula={{ ...FORMULA, ingredients: [{ ...first, percentage: 99.96 }, { ...second, percentage: 0.04 }] }} />);
+    expect(screen.getByText("99.96%")).toBeInTheDocument();
+    expect(screen.getByText("0.04%")).toBeInTheDocument();
+  });
+
+  it("open and close from the keyboard, and with a click anywhere on the row", async () => {
+    const user = userEvent.setup();
+    const first = { ...FORMULA.ingredients[0], reason: "Why it is here." };
+    render(<FormulaSheet formula={{ ...FORMULA, ingredients: [first, ...FORMULA.ingredients.slice(1)] }} />);
+    const name = screen.getByRole("button", { name: first.ingredientName });
+    expect(name).toHaveAttribute("aria-expanded", "false");
+    name.focus();
+    await user.keyboard("{Enter}");
+    expect(name).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Why it is here.")).toBeInTheDocument();
+    await user.keyboard(" ");
+    expect(screen.queryByText("Why it is here.")).not.toBeInTheDocument();
+    await user.click(within(name.closest("tr")!).getAllByRole("cell")[1]);
+    expect(name).toHaveAttribute("aria-expanded", "true");
   });
 });
 

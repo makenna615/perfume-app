@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-type Variant = "primary" | "secondary" | "ghost";
+type Variant = "primary" | "secondary" | "ghost" | "danger";
 type Size = "sm" | "md" | "lg";
 
 const base =
@@ -10,6 +10,7 @@ const variants: Record<Variant, string> = {
   primary: "bg-ink text-paper hover:bg-resin-deep",
   secondary: "border border-line-strong text-ink hover:border-ink hover:bg-card",
   ghost: "text-ink-soft hover:text-ink hover:bg-paper-deep",
+  danger: "bg-alert text-paper hover:opacity-90",
 };
 
 const sizes: Record<Size, string> = {
@@ -22,7 +23,7 @@ export function buttonClass(variant: Variant = "primary", size: Size = "md", cla
   return `${base} ${variants[variant]} ${sizes[size]} ${className}`;
 }
 
-interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+interface ButtonProps extends React.ComponentProps<"button"> {
   variant?: Variant;
   size?: Size;
   isLoading?: boolean;

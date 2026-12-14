@@ -3,10 +3,9 @@
 import Link from "next/link";
 import type { CabinetMaterial } from "@/types";
 import { LAYER_DOT } from "@/components/ui/Tag";
-import { MAX_PURCHASES, dilutionLabel, purchaseLabel } from "@/lib/cabinet/match";
+import { dilutionLabel } from "@/lib/cabinet/match";
+import PurchaseStepper from "@/components/features/builder/PurchaseStepper";
 
-const STEP_BUTTON =
-  "h-9 w-9 cursor-pointer rounded-full text-lg leading-none text-ink hover:bg-paper disabled:cursor-not-allowed disabled:text-ink-faint disabled:hover:bg-transparent";
 
 interface CabinetPickerProps {
   materials: CabinetMaterial[];
@@ -72,34 +71,7 @@ export default function CabinetPicker({ materials, selected, onChange, allowPurc
 
       <fieldset>
         <legend className="eyebrow mb-2">Materials you don’t own</legend>
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="inline-flex items-center rounded-full border border-line">
-            <button
-              type="button"
-              className={STEP_BUTTON}
-              aria-label="Allow one fewer to buy"
-              disabled={allowPurchases <= 0}
-              onClick={() => onAllowPurchasesChange(Math.max(0, allowPurchases - 1))}
-            >
-              −
-            </button>
-            <output aria-live="polite" className="min-w-32 px-2 text-center text-sm tabular-nums">
-              {purchaseLabel(allowPurchases)}
-            </output>
-            <button
-              type="button"
-              className={STEP_BUTTON}
-              aria-label="Allow one more to buy"
-              disabled={allowPurchases >= MAX_PURCHASES}
-              onClick={() => onAllowPurchasesChange(Math.min(MAX_PURCHASES, allowPurchases + 1))}
-            >
-              +
-            </button>
-          </div>
-          <span className="text-xs text-ink-faint">
-            {allowPurchases > 0 ? "Only where each clearly improves the formula." : `Allow up to ${MAX_PURCHASES} you’d buy.`}
-          </span>
-        </div>
+        <PurchaseStepper value={allowPurchases} onChange={onAllowPurchasesChange} />
       </fieldset>
     </div>
   );

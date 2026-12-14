@@ -40,7 +40,7 @@ function formulaAsText(formula: Formula, volume: number, concentration: number):
     ...formula.ingredients.map((ing) => {
       const amount = (concentrate * ing.percentage) / 100;
       const dilution = ing.dilution && ing.dilution !== "100%" ? ` @${ing.dilution}` : "";
-      return `${LAYER_LABEL[ing.role ?? "middle"].padEnd(6)} | ${ing.ingredientName}${dilution} | ${fmt(ing.percentage, 1)}% | ${fmt(amount)} ml`;
+      return `${LAYER_LABEL[ing.role ?? "middle"].padEnd(6)} | ${ing.ingredientName}${dilution} | ${fmt(ing.percentage)}% | ${fmt(amount)} ml`;
     }),
     "",
     formula.maceration ? `Maceration: ${formula.maceration}` : "",
@@ -53,8 +53,10 @@ interface FormulaSheetProps {
   formula: Formula;
   /** Your ingredient cabinet: when given (and not empty), rows show what you own and what to buy. */
   cabinet?: CabinetMaterial[];
-  saved: boolean;
-  onSave: () => void;
+  /** Extra buttons in the header (e.g. Compose's "Save to notebook"). */
+  actions?: React.ReactNode;
+  /** Replaces the formula's name as the heading, e.g. on a notebook page that already shows it. */
+  heading?: { eyebrow: string; title: string };
 }
 
 /** What the batch needs from your bottle, e.g. "Use 0.36 g of your 10% in DPG. You have 4.5 g." */
@@ -110,7 +112,7 @@ function LinkToCabinet({ name, cabinet }: { name: string; cabinet: CabinetMateri
   );
 }
 
-export default function FormulaSheet({ formula, cabinet, saved, onSave }: FormulaSheetProps) {
+export default function FormulaSheet({ formula, cabinet, actions, heading }: FormulaSheetProps) {
   const [volume, setVolume] = useState(50);
   const [concentration, setConcentration] = useState(() => defaultConcentration(formula));
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -161,10 +163,10 @@ export default function FormulaSheet({ formula, cabinet, saved, onSave }: Formul
       <header className="grid gap-6 border-b border-line pb-8 md:grid-cols-[1fr_auto] md:items-end">
         <div>
           <p className="eyebrow mb-2">
-            {formula.olfactiveFamily ?? "Formula"}
-            {formula.optimizationMode && formula.optimizationMode !== "balanced" && ` · tuned for ${formula.optimizationMode}`}
+            {heading?.eyebrow ?? formula.olfactiveFamily ?? "Formula"}
+            {!heading && formula.optimizationMode && formula.optimizationMode !== "balanced" && ` · tuned for ${formula.optimizationMode}`}
           </p>
-          <h2 className="text-5xl sm:text-6xl">{formula.name}</h2>
+          <h2 className={heading ? "text-4xl sm:text-5xl" : "text-5xl sm:text-6xl"}>{heading?.title ?? formula.name}</h2>
           {formula.concept && <p className="mt-3 max-w-2xl text-lg leading-relaxed text-ink-soft">{formula.concept}</p>}
         </div>
         <div className="flex flex-wrap gap-2 print:hidden">
@@ -174,9 +176,7 @@ export default function FormulaSheet({ formula, cabinet, saved, onSave }: Formul
           <Button variant="secondary" size="sm" onClick={() => window.print()}>
             Print
           </Button>
-          <Button size="sm" onClick={onSave} disabled={saved}>
-            {saved ? "Saved to notebook" : "Save to notebook"}
-          </Button>
+          {actions}
         </div>
       </header>
 
@@ -339,7 +339,10 @@ export default function FormulaSheet({ formula, cabinet, saved, onSave }: Formul
                         <span className="flex items-center gap-3">
                           <span className={`h-2 w-2 shrink-0 rounded-full ${LAYER_DOT[role]}`} title={`${LAYER_LABEL[role]} note`} />
                           <span>
-                            <span className="font-medium text-ink">{ing.ingredientName}</span>
+                            {/* A real button, so details open from the keyboard too. Its click bubbles to the row, which toggles them. */}
+                            <button type="button" aria-expanded={isOpen} className="cursor-pointer text-left font-medium text-ink">
+                              {ing.ingredientName}
+                            </button>
                             {ing.dilution && ing.dilution !== "100%" && (
                               <span className="ml-2 text-xs text-ink-faint">at {ing.dilution}</span>
                             )}
@@ -351,7 +354,7 @@ export default function FormulaSheet({ formula, cabinet, saved, onSave }: Formul
                           </span>
                         </span>
                       </td>
-                      <td className="tabular px-4 py-3 text-right">{fmt(ing.percentage, 1)}%</td>
+                      <td className="tabular px-4 py-3 text-right">{fmt(ing.percentage)}%</td>
                       <td className="tabular px-4 py-3 text-right">{fmt(amount)} ml</td>
                       <td className="px-4 py-3 text-right text-ink-faint" title={ing.costTier ? COST_LABEL[ing.costTier].label : undefined}>
                         {ing.costTier ? COST_LABEL[ing.costTier].symbol : "—"}
@@ -422,8 +425,8 @@ export default function FormulaSheet({ formula, cabinet, saved, onSave }: Formul
         <p className="mt-3 text-xs leading-relaxed text-ink-faint">
           Amounts are by volume; for most materials 1 ml ≈ 1 g, and perfumers prefer weighing on a 0.01 g scale.
           {hasDilutions && " Materials marked “at 10%” or “at 1%” are weighed as pre-made dilutions, so the true strength is slightly lower than shown."}{" "}
-          Select a row to see why it’s there.
-          {analysis && analysis.missing.length > 0 && " Select a “Need to buy” row to mark a material you already own under another name."}
+          Select a material to see why it’s there.
+          {analysis && analysis.missing.length > 0 && " Select a “Need to buy” material to mark one you already own under another name."}
         </p>
 
         {analysis && analysis.missing.length > 0 && (

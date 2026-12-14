@@ -61,7 +61,7 @@ function stubApi(routes: Record<string, (body: unknown) => unknown>) {
 /** The server omits cleared (null) fields from a material. */
 const withoutNulls = (body: unknown) => Object.fromEntries(Object.entries(body as object).filter(([, v]) => v !== null));
 
-const rowOf = (name: string) => within(screen.getAllByRole("table")[0]).getByText(name, { selector: "span" }).closest("tr")!;
+const rowOf = (name: string) => within(screen.getAllByRole("table")[0]).getByRole("button", { name }).closest("tr")!;
 
 beforeEach(() => {
   resetCabinetStore();
@@ -69,7 +69,7 @@ beforeEach(() => {
 
 describe("FormulaSheet with a cabinet", () => {
   it("shows what you own, what to buy, and what's short for the batch", () => {
-    render(<FormulaSheet formula={FORMULA} cabinet={CABINET} saved={false} onSave={() => {}} />);
+    render(<FormulaSheet formula={FORMULA} cabinet={CABINET} />);
 
     expect(screen.getByText(/You own/).textContent).toBe("You own 2 of 4 materials · 1 running short for this batch");
     expect(within(rowOf("Bergamot oil FCF")).getByText("✓ In cabinet")).toBeInTheDocument();
@@ -80,7 +80,7 @@ describe("FormulaSheet with a cabinet", () => {
   });
 
   it("explains how much of your own bottle to use, converting dilutions", async () => {
-    render(<FormulaSheet formula={FORMULA} cabinet={CABINET} saved={false} onSave={() => {}} />);
+    render(<FormulaSheet formula={FORMULA} cabinet={CABINET} />);
 
     await userEvent.click(rowOf("Ambroxan"));
     expect(screen.getByText("Use 1.8 ml of your Ambroxan (10% in DPG). You only have 1 ml.")).toBeInTheDocument();
@@ -92,7 +92,7 @@ describe("FormulaSheet with a cabinet", () => {
   it("lists what to buy for this batch, and updates with the batch size", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    render(<FormulaSheet formula={FORMULA} cabinet={CABINET} saved={false} onSave={() => {}} />);
+    render(<FormulaSheet formula={FORMULA} cabinet={CABINET} />);
 
     const list = screen.getByRole("region", { name: "Shopping list" });
     expect(within(list).getByText("for this 50 ml batch at 18%")).toBeInTheDocument();
@@ -113,7 +113,7 @@ describe("FormulaSheet with a cabinet", () => {
     const calls = stubApi({
       [`POST /api/cabinet/${fir.id}/links`]: () => ({ ...fir, links: ["Fir balsam absolute"] }),
     });
-    render(<FormulaSheet formula={FORMULA} cabinet={CABINET} saved={false} onSave={() => {}} />);
+    render(<FormulaSheet formula={FORMULA} cabinet={CABINET} />);
 
     await userEvent.click(rowOf("Fir balsam absolute"));
     const link = screen.getByRole("button", { name: "Link" });
@@ -129,7 +129,7 @@ describe("FormulaSheet with a cabinet", () => {
     ["no cabinet", undefined],
     ["an empty cabinet", []],
   ])("shows no cabinet column or shopping list with %s", (_label, cabinet) => {
-    render(<FormulaSheet formula={FORMULA} cabinet={cabinet} saved={false} onSave={() => {}} />);
+    render(<FormulaSheet formula={FORMULA} cabinet={cabinet} />);
 
     expect(screen.queryByRole("columnheader", { name: "Cabinet" })).not.toBeInTheDocument();
     expect(screen.queryByText(/You own/)).not.toBeInTheDocument();

@@ -317,3 +317,71 @@ export interface CabinetMaterial {
   createdAt: string;
   updatedAt: string;
 }
+
+// ---------------------------------------------------------------------------
+// Formula lab notebook (private): versions of a formula, batches mixed, smell notes
+// ---------------------------------------------------------------------------
+
+export type VersionSource = "compose" | "manual" | "ai" | "import";
+export type SmellCheckpoint = "fresh" | "week1" | "week4" | "extra";
+
+export interface SmellNote {
+  id: string;
+  checkpoint: SmellCheckpoint;
+  /** 1–5, or undefined when only words were written. */
+  rating?: number;
+  notes: string;
+  /** YYYY-MM-DD */
+  notedOn: string;
+}
+
+export interface NotebookBatch {
+  id: string;
+  versionId: string;
+  /** YYYY-MM-DD */
+  mixedOn: string;
+  sizeMl: number;
+  concentrationPercent: number;
+  macerationDays: number;
+  /** Cabinet stock this batch used (and can put back if deleted). */
+  usage: Array<{ materialId: string; name: string; amount: number; unit: CabinetUnit }>;
+  smellNotes: SmellNote[];
+  createdAt: string;
+}
+
+export interface NotebookVersion {
+  id: string;
+  versionNumber: number;
+  source: VersionSource;
+  changeNote: string;
+  formula: Formula;
+  createdAt: string;
+  batches: NotebookBatch[];
+}
+
+export interface NotebookFormula {
+  id: string;
+  name: string;
+  /** Newest first. */
+  versions: NotebookVersion[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** A batch as the notebook list needs it, to say what's due next. */
+export interface NotebookBatchSummary {
+  mixedOn: string;
+  macerationDays: number;
+  checkpoints: SmellCheckpoint[];
+  bestRating?: number;
+}
+
+export interface NotebookSummary {
+  id: string;
+  name: string;
+  family?: string;
+  latestVersion: number;
+  versionCount: number;
+  batches: NotebookBatchSummary[];
+  updatedAt: string;
+}

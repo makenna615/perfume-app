@@ -208,3 +208,15 @@ export function shoppingListText(formulaName: string, batch: string, missing: In
     ),
   ].join("\n");
 }
+
+/** How a cabinet material is described to the AI, e.g. "Ambroxan (at 10% in DPG)". */
+export function describeForPrompt(material: CabinetMaterial): string {
+  if (material.dilutionPercent >= 100) return material.name;
+  return `${material.name} (at ${material.dilutionPercent}%${material.solvent ? ` in ${material.solvent}` : ""})`;
+}
+
+/** Names in a formula that aren't any of the given cabinet materials (by name or link). */
+export function unownedNames(ingredients: FormulaIngredient[], materials: CabinetMaterial[]): string[] {
+  const index = indexCabinet(materials);
+  return ingredients.map((i) => i.ingredientName).filter((name) => !index.has(materialKey(name)));
+}

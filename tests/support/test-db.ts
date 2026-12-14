@@ -19,7 +19,7 @@ export function setupTestDatabase() {
   });
   beforeEach(async () => {
     vi.stubEnv("DATABASE_URL", TEST_DATABASE_URL);
-    await ref.db.exec("TRUNCATE shelf_perfumes, cabinet_links, cabinet_materials");
+    await ref.db.exec("TRUNCATE shelf_perfumes, notebook_formulas, notebook_versions, notebook_batches, notebook_batch_usage, notebook_smell_notes, cabinet_links, cabinet_materials");
   });
   afterAll(async () => {
     neonConfig.fetchFunction = undefined;

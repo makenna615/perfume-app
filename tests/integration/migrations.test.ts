@@ -36,15 +36,17 @@ describe("scripts/migrate.mjs", () => {
     expect(first.stdout).toMatch(/apply\s+001_shelf_perfumes\.sql/);
     expect(first.stdout).toMatch(/apply\s+002_shelf_photos\.sql/);
     expect(first.stdout).toMatch(/apply\s+003_cabinet\.sql/);
+    expect(first.stdout).toMatch(/apply\s+004_notebook\.sql/);
 
     const second = await migrate();
     expect(second.stdout).toMatch(/skip\s+001_shelf_perfumes\.sql/);
     expect(second.stdout).toMatch(/skip\s+002_shelf_photos\.sql/);
     expect(second.stdout).toMatch(/skip\s+003_cabinet\.sql/);
+    expect(second.stdout).toMatch(/skip\s+004_notebook\.sql/);
     expect(second.stdout).not.toMatch(/apply/);
 
     const { rows } = await server.db.query<{ name: string }>("SELECT name FROM schema_migrations ORDER BY name");
-    expect(rows.map((r) => r.name)).toEqual(["001_shelf_perfumes.sql", "002_shelf_photos.sql", "003_cabinet.sql"]);
+    expect(rows.map((r) => r.name)).toEqual(["001_shelf_perfumes.sql", "002_shelf_photos.sql", "003_cabinet.sql", "004_notebook.sql"]);
   });
 
   it("creates the shelf table with its safety constraints", async () => {
@@ -83,6 +85,45 @@ describe("scripts/migrate.mjs", () => {
     await server.db.query("DELETE FROM cabinet_materials WHERE id = $1", [rows[0].id]);
     const links = await server.db.query("SELECT * FROM cabinet_links");
     expect(links.rows).toEqual([]);
+  });
+
+  it("creates the notebook tables with their safety constraints", async () => {
+    const one = async (sql: string, values: unknown[] = []) => (await server.db.query<{ id: string }>(sql, values)).rows[0].id;
+    await expect(server.db.query("INSERT INTO notebook_formulas (name) VALUES ('')")).rejects.toThrow(/check constraint/);
+    const fid = await one("INSERT INTO notebook_formulas (name) VALUES ('Rain') RETURNING id");
+    const version = (n: number, source = "manual") =>
+      server.db.query("INSERT INTO notebook_versions (formula_id, version_number, source, formula) VALUES ($1, $2, $3, '{}')", [fid, n, source]);
+    await version(1);
+    await expect(version(1)).rejects.toThrow(/duplicate key/); // one version 1 per formula
+    await expect(version(0)).rejects.toThrow(/check constraint/);
+    await expect(version(2, "magic")).rejects.toThrow(/check constraint/);
+
+    const vid = await one("SELECT id FROM notebook_versions WHERE formula_id = $1", [fid]);
+    const batch = (size: number, strength: number, days: number) =>
+      server.db.query(
+        "INSERT INTO notebook_batches (version_id, mixed_on, size_ml, concentration_percent, maceration_days) VALUES ($1, '2026-12-01', $2, $3, $4) RETURNING id",
+        [vid, size, strength, days]
+      );
+    await expect(batch(0, 18, 28)).rejects.toThrow(/check constraint/);
+    await expect(batch(50, 101, 28)).rejects.toThrow(/check constraint/);
+    await expect(batch(50, 18, 366)).rejects.toThrow(/check constraint/);
+    const bid = (await batch(50, 18, 28)).rows[0] as { id: string };
+
+    const note = (checkpoint: string, rating: number | null, notes: string) =>
+      server.db.query("INSERT INTO notebook_smell_notes (batch_id, checkpoint, rating, notes, noted_on) VALUES ($1, $2, $3, $4, '2026-12-01')", [bid.id, checkpoint, rating, notes]);
+    await expect(note("fresh", 6, "x")).rejects.toThrow(/check constraint/);
+    await expect(note("fresh", null, "")).rejects.toThrow(/check constraint/); // a rating or words
+    await expect(note("week2", 3, "x")).rejects.toThrow(/check constraint/);
+    await note("fresh", 3, "x");
+    await expect(note("fresh", 4, "again")).rejects.toThrow(/duplicate key/); // one note per checkpoint
+    await note("extra", null, "any number of extra notes");
+    await note("extra", null, "another");
+
+    // Deleting the formula deletes everything under it.
+    await server.db.query("DELETE FROM notebook_formulas WHERE id = $1", [fid]);
+    for (const table of ["notebook_versions", "notebook_batches", "notebook_smell_notes"]) {
+      expect((await server.db.query(`SELECT * FROM ${table}`)).rows).toEqual([]);
+    }
   });
 
   it("refuses to run without DATABASE_URL", async () => {
